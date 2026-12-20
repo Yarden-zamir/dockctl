@@ -1,0 +1,7 @@
+dist/
+node_modules/
+extension/build/
+extension/node_modules/
+# Built command bundles land beside extension/package.json (Tinycast installs from there).
+extension/*.js
+.DS_Store

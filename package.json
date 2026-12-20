@@ -1,0 +1,24 @@
+{
+  "name": "dockctl",
+  "version": "0.1.0",
+  "description": "Fast macOS Dock reader and switcher: list, switch, add, remove, move, back up and restore Dock apps",
+  "license": "MIT",
+  "author": "yarden-zamir",
+  "repository": "github:Yarden-zamir/dockctl",
+  "type": "module",
+  "bin": {
+    "dockctl": "src/cli.ts"
+  },
+  "scripts": {
+    "build": "bun build --compile src/cli.ts --outfile dist/dockctl",
+    "build:extension": "cd extension && bun run build",
+    "generate": "bun tools/generate.ts",
+    "test": "bun test",
+    "typecheck": "tsc -p ."
+  },
+  "os": ["darwin"],
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

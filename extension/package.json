@@ -1,0 +1,98 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "dockctl",
+  "title": "Dock Switcher",
+  "description": "Switch to Dock apps by slot number: list the Dock, or jump straight to slots 1–10.",
+  "icon": "icon.png",
+  "author": "yarden-zamir",
+  "license": "MIT",
+  "categories": [
+    "Productivity",
+    "System"
+  ],
+  "platforms": [
+    "macOS"
+  ],
+  "commands": [
+    {
+      "name": "list-dock",
+      "title": "List Dock Apps",
+      "subtitle": "Dock",
+      "description": "Show the Dock's apps numbered by slot (0 is Finder) and switch to one.",
+      "mode": "view"
+    },
+    {
+      "name": "switch-1",
+      "title": "Switch to Dock Slot 1",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 1 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-2",
+      "title": "Switch to Dock Slot 2",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 2 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-3",
+      "title": "Switch to Dock Slot 3",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 3 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-4",
+      "title": "Switch to Dock Slot 4",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 4 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-5",
+      "title": "Switch to Dock Slot 5",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 5 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-6",
+      "title": "Switch to Dock Slot 6",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 6 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-7",
+      "title": "Switch to Dock Slot 7",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 7 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-8",
+      "title": "Switch to Dock Slot 8",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 8 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-9",
+      "title": "Switch to Dock Slot 9",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 9 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    },
+    {
+      "name": "switch-10",
+      "title": "Switch to Dock Slot 10",
+      "subtitle": "Dock",
+      "description": "Bring the app in Dock slot 10 to the front (1 is the first app after Finder).",
+      "mode": "no-view"
+    }
+  ],
+  "scripts": {
+    "build": "bun run ./build.ts"
+  }
+}
