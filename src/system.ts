@@ -87,6 +87,13 @@ export function openApp(args: string[], dryRun: boolean): string | null {
   return null;
 }
 
+/** Like openApp, but leaves the event loop free while `open` runs. */
+export async function openAppAsync(args: string[]): Promise<void> {
+  const child = Bun.spawn(["/usr/bin/open", ...args], { stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  if (code !== 0) throw new DockError(`open failed: ${stderr.trim() || "unknown error"}`);
+}
+
 export function restartDock(dryRun: boolean): string | null {
   if (dryRun) return "/usr/bin/killall Dock";
   const result = run(["/usr/bin/killall", "Dock"]);

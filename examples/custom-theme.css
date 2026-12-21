@@ -1,0 +1,41 @@
+/* Example custom HUD theme for dockctl: a green-on-black terminal look.
+ *
+ *   dockctl hud preview 2 --theme custom --custom-css examples/custom-theme.css
+ *
+ * The HUD loads this file into <style id="custom-theme"> after the built-in styles and reloads it
+ * when the file changes. Scope rules to [data-theme="custom"] and restyle anything in the DOM:
+ *   #dock-hud  .hud-pill  .hud-key  .hud-name  .hud-strip  .hud-slot-item  .hud-slot-key  .hud-slot-name
+ * Remote resources (@import, url(https://…)) are blocked; use system fonts or data: URLs.
+ */
+
+#dock-hud[data-theme="custom"] {
+  --hud-arrow: #22c55e;
+  --arrow-size: 7px;
+  --fade-ms: 220ms;
+}
+
+#dock-hud[data-theme="custom"] .hud-pill {
+  gap: 8px;
+  padding: 7px 14px 7px 8px;
+  border: 1px solid #22c55e;
+  border-radius: 4px;
+  background: rgba(3, 7, 5, 0.94);
+  color: #86efac;
+  font: 600 14px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15), 0 0 24px rgba(34, 197, 94, 0.25);
+}
+
+#dock-hud[data-theme="custom"] .hud-key {
+  padding: 3px 6px;
+  border-radius: 2px;
+  background: #22c55e;
+  color: #03140a;
+}
+
+#dock-hud[data-theme="custom"] .hud-key::before { content: "$ "; }
+#dock-hud[data-theme="custom"] .hud-name::after { content: "_"; animation: hud-blink 0.8s steps(1) infinite; }
+
+/* Switch the selected slot to a different accent: */
+#dock-hud[data-theme="custom"][data-slot="0"] .hud-pill { border-color: #38bdf8; color: #bae6fd; }
+
+@keyframes hud-blink { 50% { opacity: 0; } }

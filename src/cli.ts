@@ -2,6 +2,7 @@
 import pkg from "../package.json" with { type: "json" };
 import * as commands from "./commands";
 import { DockError } from "./core/dock";
+import { HUD_THEMES, resolveHudOptions } from "./hud";
 import { isDryRun, resolveTarget } from "./system";
 
 export const VERSION: string = pkg.version;
@@ -10,12 +11,15 @@ export const HELP = `dockctl ${VERSION} — read and switch macOS Dock apps by s
 
 Usage:
   dockctl list [--json] [--source plist|live]
-  dockctl switch <index|name> [--source plist|live]     (aliases: open, focus)
+  dockctl switch <index|name> [--source plist|live] [HUD options]   (aliases: open, focus)
   dockctl add <app-path> [--position <1..N>] [--restart]
   dockctl remove <index|name> [--restart]
   dockctl move <from-index> <to-index> [--restart]
   dockctl backup [file]
   dockctl restore <file> [--restart]
+  dockctl hud status [--json]                      Helper, Accessibility and Dock icon detection
+  dockctl hud preview <index|name> [HUD options]   Show the HUD without switching
+  dockctl hud stop                                 Stop the background HUD helper
 
 Slots: 0 is Finder; 1..N are pinned apps in Dock order.
 
@@ -27,17 +31,45 @@ Options:
   --position <n>     Slot for add (default: after the last app)
   --restart          Restart the Dock after a change
   --dry-run          Print open/killall commands instead of running them (env DOCKCTL_DRY_RUN=1)
+
+HUD options (switch and hud preview; flags beat environment variables):
+  --no-hud           Do not show the HUD (env DOCKCTL_HUD=0)
+  --theme <t>        ${HUD_THEMES.join(" | ")} (env DOCKCTL_HUD_THEME; default glass-pill)
+  --custom-css <f>   Stylesheet for --theme custom (env DOCKCTL_HUD_CUSTOM_CSS)
+  --duration <ms>    How long the HUD stays up (env DOCKCTL_HUD_DURATION_MS; default 550)
   -h, --help         Show this help
   -v, --version      Show the version`;
 
 interface Parsed {
   positionals: string[];
-  flags: { plist?: string; source?: string; position?: string; json: boolean; restart: boolean; dryRun: boolean; help: boolean; version: boolean };
+  flags: {
+    plist?: string;
+    source?: string;
+    position?: string;
+    theme?: string;
+    customCss?: string;
+    duration?: string;
+    json: boolean;
+    restart: boolean;
+    dryRun: boolean;
+    noHud: boolean;
+    help: boolean;
+    version: boolean;
+  };
 }
 
-const VALUE_FLAGS = new Set(["--plist", "--source", "--position"]);
+type ValueFlag = "plist" | "source" | "position" | "theme" | "customCss" | "duration";
+const VALUE_FLAGS: Record<string, ValueFlag> = {
+  "--plist": "plist",
+  "--source": "source",
+  "--position": "position",
+  "--theme": "theme",
+  "--custom-css": "customCss",
+  "--duration": "duration",
+};
 const BOOLEAN_FLAGS: Record<string, keyof Parsed["flags"]> = {
   "--json": "json",
+  "--no-hud": "noHud",
   "--restart": "restart",
   "--dry-run": "dryRun",
   "--help": "help",
@@ -49,7 +81,7 @@ const BOOLEAN_FLAGS: Record<string, keyof Parsed["flags"]> = {
 export function parseArgs(argv: string[]): Parsed {
   const parsed: Parsed = {
     positionals: [],
-    flags: { json: false, restart: false, dryRun: false, help: false, version: false },
+    flags: { json: false, restart: false, dryRun: false, noHud: false, help: false, version: false },
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -58,10 +90,10 @@ export function parseArgs(argv: string[]): Parsed {
       break;
     }
     const [name, inline] = arg.startsWith("--") && arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, undefined];
-    if (VALUE_FLAGS.has(name)) {
+    if (name in VALUE_FLAGS) {
       const value = inline ?? argv[++i];
       if (value === undefined || value === "") throw new DockError(`${name} needs a value`, 2);
-      parsed.flags[name.slice(2) as "plist" | "source" | "position"] = value;
+      parsed.flags[VALUE_FLAGS[name]!] = value;
     } else if (name in BOOLEAN_FLAGS) {
       if (inline !== undefined) throw new DockError(`${name} takes no value`, 2);
       (parsed.flags[BOOLEAN_FLAGS[name]!] as boolean) = true;
@@ -74,7 +106,7 @@ export function parseArgs(argv: string[]): Parsed {
   return parsed;
 }
 
-export function run(argv: string[], env = process.env): string {
+export async function run(argv: string[], env = process.env): Promise<string> {
   const { positionals, flags } = parseArgs(argv);
   if (flags.version) return VERSION;
   const [command, ...rest] = positionals;
@@ -100,6 +132,7 @@ export function run(argv: string[], env = process.env): string {
   const expectArgs = (max: number) => {
     if (rest.length > max) throw new DockError(`too many arguments for ${command}`, 2);
   };
+  const hudOptions = () => resolveHudOptions(flags, env);
   const writesOnly = () => {
     if (source === "live") throw new DockError(`${command} edits pinned apps and only works with --source plist`, 2);
   };
@@ -113,7 +146,7 @@ export function run(argv: string[], env = process.env): string {
     case "open":
     case "focus":
       expectArgs(1);
-      return commands.switchTo(ctx, rest[0]);
+      return commands.switchTo(ctx, rest[0], hudOptions());
     case "add":
       writesOnly();
       expectArgs(1);
@@ -136,6 +169,22 @@ export function run(argv: string[], env = process.env): string {
       writesOnly();
       expectArgs(1);
       return commands.restore(ctx, rest[0]);
+    case "hud": {
+      const [action, query] = rest;
+      if (action === "status") {
+        expectArgs(1);
+        return commands.hudStatus(ctx);
+      }
+      if (action === "preview") {
+        expectArgs(2);
+        return commands.hudPreview(ctx, query, hudOptions());
+      }
+      if (action === "stop") {
+        expectArgs(1);
+        return commands.hudStop();
+      }
+      throw new DockError("usage: dockctl hud <status|preview <index|name>|stop>", 2);
+    }
     default:
       throw new DockError(`unknown command "${command}". Run dockctl --help`, 2);
   }
@@ -143,7 +192,7 @@ export function run(argv: string[], env = process.env): string {
 
 if (import.meta.main) {
   try {
-    const output = run(process.argv.slice(2));
+    const output = await run(process.argv.slice(2));
     if (output) console.log(output);
   } catch (error) {
     if (error instanceof DockError) {

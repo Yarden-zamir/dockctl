@@ -13,6 +13,58 @@
   "platforms": [
     "macOS"
   ],
+  "preferences": [
+    {
+      "name": "hudEnabled",
+      "type": "checkbox",
+      "required": false,
+      "default": true,
+      "title": "Dock HUD",
+      "label": "Show HUD above the selected Dock app",
+      "description": "Show which app a Switch to Dock Slot command selected, above its Dock icon."
+    },
+    {
+      "name": "hudTheme",
+      "type": "dropdown",
+      "required": false,
+      "default": "glass-pill",
+      "title": "HUD Theme",
+      "description": "How the HUD looks.",
+      "data": [
+        {
+          "title": "Glass Pill",
+          "value": "glass-pill"
+        },
+        {
+          "title": "Slot Strip",
+          "value": "slot-strip"
+        },
+        {
+          "title": "Neo-Brutalist",
+          "value": "neo-brutalist"
+        },
+        {
+          "title": "Custom CSS",
+          "value": "custom"
+        }
+      ]
+    },
+    {
+      "name": "hudCustomCSS",
+      "type": "file",
+      "required": false,
+      "title": "Custom CSS",
+      "description": "Local CSS stylesheet used when HUD Theme is set to Custom CSS."
+    },
+    {
+      "name": "hudDurationMs",
+      "type": "textfield",
+      "required": false,
+      "default": "550",
+      "title": "HUD Duration (ms)",
+      "description": "How long the HUD stays up, in milliseconds (50 to 60000)."
+    }
+  ],
   "commands": [
     {
       "name": "list-dock",

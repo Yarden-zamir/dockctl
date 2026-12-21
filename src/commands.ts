@@ -13,6 +13,7 @@ import {
   type DockApp,
 } from "./core/dock";
 import { plistFromJson, plistToJson, type PlistDict, type PlistValue } from "./core/plist";
+import * as hud from "./hud";
 import * as system from "./system";
 
 export type Source = "plist" | "live";
@@ -46,10 +47,88 @@ export function list(ctx: Context): string {
     .join("\n");
 }
 
-export function switchTo(ctx: Context, query: string | undefined): string {
+export async function switchTo(ctx: Context, query: string | undefined, options?: hud.HudOptions): Promise<string> {
   if (query === undefined) throw new DockError("usage: dockctl switch <index|name>", 2);
-  const app = resolveSlot(readSlots(ctx), query);
-  return system.openApp(openArgs(app), ctx.dryRun) ?? "";
+  const slots = readSlots(ctx);
+  const app = resolveSlot(slots, query);
+  if (ctx.dryRun || !options?.enabled) return system.openApp(openArgs(app), ctx.dryRun) ?? "";
+  // The HUD request goes out while `open` runs, so it appears as the app comes forward.
+  // It is fire-and-forget: whatever happens to it, the switch's own result stands.
+  const notify = hud.sendHud(hud.showRequest(app, slots, options), { spawn: true, timeoutMs: 300 }).catch(() => null);
+  try {
+    await system.openAppAsync(openArgs(app));
+  } finally {
+    await notify;
+  }
+  return "";
+}
+
+// ─── HUD ────────────────────────────────────────────────────────────────────
+
+function slotsOrEmpty(ctx: Context): DockApp[] {
+  try {
+    return readSlots(ctx);
+  } catch {
+    return [];
+  }
+}
+
+export async function hudStatus(ctx: Context): Promise<string> {
+  const binary = hud.findHudBinary();
+  const slots = hud.stripSlots(slotsOrEmpty(ctx));
+  const result = binary
+    ? await hud.sendHud({ v: 1, action: "status", slots }, { spawn: true, awaitSpawned: true, timeoutMs: 1000 })
+    : ({ status: "unavailable", error: "dockctl-hud is not installed" } as const);
+  const reply = result.status === "delivered" ? result.reply : null;
+  if (ctx.json) {
+    return JSON.stringify(
+      {
+        helper: binary,
+        socket: hud.socketPath(),
+        running: reply !== null,
+        ...(reply ?? {}),
+        ...(result.status === "unavailable" ? { error: result.error } : {}),
+        slots: slots.length,
+      },
+      null,
+      2,
+    );
+  }
+  const lines = [
+    `helper         ${binary ?? "not found (build with bun run build, install dist/dockctl-hud next to dockctl)"}`,
+    `socket         ${hud.socketPath()}`,
+  ];
+  if (!reply) {
+    lines.push(`running        no${result.status === "unavailable" ? ` (${result.error})` : ""}`);
+    return lines.join("\n");
+  }
+  const reason = typeof reply.fallbackReason === "string" ? reply.fallbackReason : null;
+  lines.push(
+    `running        yes (pid ${reply.pid}, version ${reply.version})`,
+    `accessibility  ${reply.axTrusted ? "granted" : "not granted: the HUD shows at the bottom centre of the screen"}`,
+    `dock           ${reply.dockFound ? `found, ${reply.orientation}` : "not found"}`,
+    `dock icons     ${reply.matchedCount}/${slots.length} slots matched, ${reply.visibleCount ?? 0} on screen`,
+  );
+  if (reason) lines.push(`fallback       ${reason}`);
+  return lines.join("\n");
+}
+
+export async function hudPreview(ctx: Context, query: string | undefined, options: hud.HudOptions): Promise<string> {
+  if (query === undefined) throw new DockError("usage: dockctl hud preview <index|name>", 2);
+  const slots = readSlots(ctx);
+  const app = resolveSlot(slots, query);
+  const request = hud.showRequest(app, slots, options);
+  if (ctx.dryRun) return JSON.stringify(request);
+  const result = await hud.sendHud(request, { spawn: true, timeoutMs: 1000 });
+  if (result.status === "unavailable") throw new DockError(`HUD unavailable: ${result.error}`);
+  return "";
+}
+
+export async function hudStop(): Promise<string> {
+  const result = await hud.sendHud({ v: 1, action: "stop" }, { spawn: false, timeoutMs: 1000 });
+  if (result.status === "delivered") return "Stopped the HUD helper";
+  if (result.status === "not-running") return "The HUD helper is not running";
+  throw new DockError(`cannot stop the HUD helper: ${result.status === "unavailable" ? result.error : result.status}`);
 }
 
 // ─── Writes ─────────────────────────────────────────────────────────────────

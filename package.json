@@ -10,7 +10,9 @@
     "dockctl": "src/cli.ts"
   },
   "scripts": {
-    "build": "bun build --compile src/cli.ts --outfile dist/dockctl",
+    "build": "bun run build:cli && bun run build:hud",
+    "build:cli": "bun build --compile src/cli.ts --outfile dist/dockctl",
+    "build:hud": "bun hud/build.ts",
     "build:extension": "cd extension && bun run build",
     "generate": "bun tools/generate.ts",
     "test": "bun test",

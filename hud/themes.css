@@ -1,0 +1,277 @@
+/* dockctl HUD themes.
+ *
+ * Stable DOM (see README "HUD themes and custom CSS"):
+ *   #dock-hud[data-theme][data-orientation=bottom|left|right|fallback][data-slot][data-visible][data-aligned]
+ *     .hud-pill   > .hud-key, .hud-name
+ *     .hud-strip  > .hud-slot-item[data-slot][data-selected=true|false] > .hud-slot-key, .hud-slot-name
+ *
+ * The pointer is ::after on .hud-pill and on the selected .hud-slot-item. A theme picks the pill or
+ * the strip by which one it displays; the renderer measures whichever is visible.
+ */
+
+/* ── Base: layout and a neutral look that custom themes build on ─────────────────────────── */
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font: 600 15px/1.25 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+#dock-hud {
+  --hud-bg: rgba(28, 28, 32, 0.94);
+  --hud-fg: #ffffff;
+  --hud-arrow: rgba(28, 28, 32, 0.94);
+  --arrow-size: 8px;
+  --arrow-inset: 0px;
+  --arrow-offset: 50%;
+  --strip-pad: 5px;
+  --item-h: 24px;
+  --fade-ms: 140ms;
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  opacity: 0;
+  transition: opacity var(--fade-ms) ease-out;
+}
+
+#dock-hud[data-visible="true"] { opacity: 1; transition: none; }
+#dock-hud[data-reduce-motion="true"] { transition: none; }
+@media (prefers-reduced-motion: reduce) { #dock-hud { transition: none; } }
+
+#dock-hud[data-orientation="bottom"] { padding-bottom: calc(var(--arrow-size) + var(--arrow-inset)); }
+#dock-hud[data-orientation="left"] { padding-left: calc(var(--arrow-size) + var(--arrow-inset)); }
+#dock-hud[data-orientation="right"] { padding-right: calc(var(--arrow-size) + var(--arrow-inset)); }
+
+.hud-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 12px;
+  background: var(--hud-bg);
+  color: var(--hud-fg);
+  white-space: nowrap;
+}
+
+.hud-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  font: 700 12px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.hud-name {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-strip {
+  display: none;
+  position: relative;
+  box-sizing: border-box;
+  gap: 6px;
+  padding: var(--strip-pad);
+  border-radius: 12px;
+  background: var(--hud-bg);
+  color: var(--hud-fg);
+}
+
+#dock-hud[data-orientation="left"] .hud-strip { flex-direction: column; align-items: flex-start; }
+#dock-hud[data-orientation="right"] .hud-strip { flex-direction: column; align-items: flex-end; }
+
+.hud-slot-item {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--item-h);
+  padding: 0 7px;
+  border-radius: 7px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.hud-slot-key { font: 700 12px/1 ui-monospace, "SF Mono", Menlo, monospace; }
+.hud-slot-name { display: none; }
+.hud-slot-item[data-selected="true"] { z-index: 1; }
+.hud-slot-item[data-selected="true"] .hud-slot-name { display: inline; }
+.hud-slot-item[data-selected="true"] .hud-slot-name::before { content: "· "; }
+
+/* Strip aligned over the Dock icons: badges are placed at --slot-center by the renderer. */
+#dock-hud[data-aligned="true"] .hud-strip { height: calc(var(--item-h) + 2 * var(--strip-pad)); }
+#dock-hud[data-aligned="true"] .hud-slot-item {
+  position: absolute;
+  top: var(--strip-pad);
+  left: var(--slot-center);
+  transform: translateX(-50%);
+}
+#dock-hud[data-aligned="true"][data-orientation="left"] .hud-strip,
+#dock-hud[data-aligned="true"][data-orientation="right"] .hud-strip { width: 52px; }
+#dock-hud[data-aligned="true"][data-orientation="left"] .hud-slot-item {
+  top: var(--slot-center);
+  left: var(--strip-pad);
+  transform: translateY(-50%);
+}
+#dock-hud[data-aligned="true"][data-orientation="right"] .hud-slot-item {
+  top: var(--slot-center);
+  left: auto;
+  right: var(--strip-pad);
+  transform: translateY(-50%);
+}
+
+/* Pointer toward the Dock icon. Hidden when the HUD falls back to the screen's bottom centre. */
+.hud-pill::after,
+.hud-slot-item[data-selected="true"]::after {
+  content: "";
+  position: absolute;
+  background: var(--hud-arrow);
+  pointer-events: none;
+}
+#dock-hud[data-orientation="fallback"] .hud-pill::after,
+#dock-hud[data-orientation="fallback"] .hud-slot-item::after { display: none; }
+
+#dock-hud[data-orientation="bottom"] .hud-pill::after {
+  left: var(--arrow-offset);
+  top: calc(100% + var(--arrow-inset));
+  width: calc(var(--arrow-size) * 2);
+  height: var(--arrow-size);
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#dock-hud[data-orientation="left"] .hud-pill::after {
+  top: var(--arrow-offset);
+  right: calc(100% + var(--arrow-inset));
+  width: var(--arrow-size);
+  height: calc(var(--arrow-size) * 2);
+  transform: translateY(-50%);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+#dock-hud[data-orientation="right"] .hud-pill::after {
+  top: var(--arrow-offset);
+  left: calc(100% + var(--arrow-inset));
+  width: var(--arrow-size);
+  height: calc(var(--arrow-size) * 2);
+  transform: translateY(-50%);
+  clip-path: polygon(0 0, 0 100%, 100% 50%);
+}
+#dock-hud[data-orientation="bottom"] .hud-slot-item[data-selected="true"]::after {
+  left: 50%;
+  top: calc(100% + var(--strip-pad) + var(--arrow-inset));
+  width: calc(var(--arrow-size) * 2);
+  height: var(--arrow-size);
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+#dock-hud[data-orientation="left"] .hud-slot-item[data-selected="true"]::after {
+  top: 50%;
+  right: calc(100% + var(--strip-pad) + var(--arrow-inset));
+  width: var(--arrow-size);
+  height: calc(var(--arrow-size) * 2);
+  transform: translateY(-50%);
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+}
+#dock-hud[data-orientation="right"] .hud-slot-item[data-selected="true"]::after {
+  top: 50%;
+  left: calc(100% + var(--strip-pad) + var(--arrow-inset));
+  width: var(--arrow-size);
+  height: calc(var(--arrow-size) * 2);
+  transform: translateY(-50%);
+  clip-path: polygon(0 0, 0 100%, 100% 50%);
+}
+
+/* ── glass-pill: dark frosted pill, keycap badge, blue rim glow ───────────────────────────── */
+
+#dock-hud[data-theme="glass-pill"] {
+  --hud-bg: linear-gradient(180deg, rgba(46, 50, 62, 0.92), rgba(16, 18, 24, 0.94));
+  --hud-arrow: rgba(17, 19, 25, 0.95);
+  --arrow-size: 9px;
+}
+#dock-hud[data-theme="glass-pill"] .hud-pill {
+  gap: 11px;
+  padding: 6px 18px 6px 6px;
+  border-radius: 999px;
+  color: #f4f7fb;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 1px rgba(110, 196, 255, 0.40),
+    0 0 22px rgba(56, 182, 255, 0.30),
+    0 12px 28px rgba(0, 0, 0, 0.38);
+}
+#dock-hud[data-theme="glass-pill"] .hud-key {
+  padding: 6px 9px;
+  border-radius: 999px;
+  color: #d7f1ff;
+  background: linear-gradient(180deg, #4b5263, #272c37);
+  border: 1px solid rgba(140, 210, 255, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+    0 0 10px rgba(80, 200, 255, 0.35);
+}
+
+/* ── slot-strip: F1..FN badges over the Dock, active slot highlighted ─────────────────────── */
+
+#dock-hud[data-theme="slot-strip"] {
+  --hud-bg: rgba(18, 20, 26, 0.90);
+  --hud-arrow: #2f8cff;
+  --arrow-size: 8px;
+}
+#dock-hud[data-theme="slot-strip"] .hud-pill { display: none; }
+#dock-hud[data-theme="slot-strip"] .hud-strip {
+  display: flex;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+#dock-hud[data-theme="slot-strip"] .hud-slot-item {
+  color: rgba(235, 240, 248, 0.74);
+  background: rgba(255, 255, 255, 0.08);
+}
+#dock-hud[data-theme="slot-strip"] .hud-slot-item[data-selected="true"] {
+  color: #ffffff;
+  background: #2f8cff;
+  box-shadow: 0 0 14px rgba(47, 140, 255, 0.55);
+}
+
+/* ── neo-brutalist: yellow and black, hard offset shadow, uppercase ───────────────────────── */
+
+#dock-hud[data-theme="neo-brutalist"] {
+  --hud-arrow: #09090b;
+  --arrow-size: 10px;
+  --arrow-inset: 2px;
+}
+#dock-hud[data-theme="neo-brutalist"] .hud-pill {
+  padding: 6px 14px 6px 6px;
+  border: 2px solid #09090b;
+  border-radius: 6px;
+  background: #facc15;
+  color: #09090b;
+  box-shadow: 3px 3px 0 #09090b;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#dock-hud[data-theme="neo-brutalist"] .hud-key {
+  border-radius: 3px;
+  padding: 5px 8px;
+  background: #09090b;
+  color: #facc15;
+}
