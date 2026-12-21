@@ -1,13 +1,13 @@
 // HUD options and request shapes shared by the CLI and the extension. Pure: no I/O.
 
-import { DockError, type DockApp } from "./dock";
+import { DockError, FINDER_SLOT, type DockApp } from "./dock";
 
 export const HUD_THEMES = ["glass-pill", "slot-strip", "neo-brutalist", "custom"] as const;
 export type HudTheme = (typeof HUD_THEMES)[number];
 export const DEFAULT_THEME: HudTheme = "glass-pill";
 export const DEFAULT_DURATION_MS = 550;
 export const DURATION_RANGE = [50, 60_000] as const;
-/** Hotkeys cover F1..F10, so the strip shows the first ten pinned apps. */
+/** Hotkeys cover F1..F10, so the strip shows slots 1..10: Finder and the first nine pinned apps. */
 export const STRIP_SLOTS = 10;
 
 export interface HudOptions {
@@ -87,10 +87,10 @@ export function resolveHudOptions(flags: HudFlags, env: Record<string, string | 
   return { enabled, theme, ...(customCssPath ? { customCssPath } : {}), durationMs };
 }
 
-/** Slots the strip theme shows: pinned apps 1..10, plus the selected one when it is further along. */
+/** Slots the strip theme shows: 1..10 (Finder first), plus the selected one when it is further along. */
 export function stripSlots(slots: DockApp[], selected?: number): HudSlot[] {
   return slots
-    .filter((s) => (s.slot >= 1 && s.slot <= STRIP_SLOTS) || s.slot === selected)
+    .filter((s) => (s.slot >= FINDER_SLOT && s.slot <= STRIP_SLOTS) || s.slot === selected)
     .map(({ slot, name, path }) => ({ slot, name, path }));
 }
 

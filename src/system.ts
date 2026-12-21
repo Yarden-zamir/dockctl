@@ -123,14 +123,14 @@ repeat with i from 1 to count of theItems
 end repeat
 return out`;
 
-/** Parses `subrole<TAB>name<TAB>url` lines: application items only, Finder first as slot 0. */
+/** Parses `subrole<TAB>name<TAB>url` lines: application items only, Finder first as slot 1. */
 export function parseLiveOutput(output: string): DockApp[] {
   const apps: DockApp[] = [];
   for (const line of output.split(/\r?\n/)) {
     const [role = "", name = "", url = ""] = line.split("\t");
     if (role !== "AXApplicationDockItem" || name === "") continue;
     apps.push({
-      slot: apps.length,
+      slot: apps.length + 1,
       name,
       path: url ? fileUrlToPath(url.trim()) : null,
       bundleId: null,

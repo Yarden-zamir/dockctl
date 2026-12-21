@@ -12,7 +12,7 @@ export const HELP = `dockctl ${VERSION} — read and switch macOS Dock apps by s
 Usage:
   dockctl list [--json] [--source plist|live]
   dockctl switch <index|name> [--source plist|live] [HUD options]   (aliases: open, focus)
-  dockctl add <app-path> [--position <1..N>] [--restart]
+  dockctl add <app-path> [--position <2..N+1>] [--restart]
   dockctl remove <index|name> [--restart]
   dockctl move <from-index> <to-index> [--restart]
   dockctl backup [file]
@@ -21,14 +21,19 @@ Usage:
   dockctl hud preview <index|name> [HUD options]   Show the HUD without switching
   dockctl hud stop                                 Stop the background HUD helper
 
-Slots: 0 is Finder; 1..N are pinned apps in Dock order.
+Slots match what you see in the Dock, counting from 1: slot 1 is always Finder, and
+slots 2..N are the pinned apps in Dock order (spacers are not numbered). So
+\`dockctl switch 1\` opens Finder and \`dockctl switch 10\` opens the ninth app after Finder.
+Finder cannot be removed or moved, and no app can be moved or added into slot 1.
 
 Options:
   --plist <path>     Dock plist to use (env DOCKCTL_PLIST; default ~/Library/Preferences/com.apple.dock.plist)
   --source <s>       plist (default, fast, no permission) or live (System Events, needs Accessibility;
                      includes running apps that are not pinned)
   --json             JSON output for list
-  --position <n>     Slot for add (default: after the last app)
+  --position <n>     Slot for add: 2 puts the app right after Finder, and the app now in
+                     that slot moves one right. 1 means 2, since Finder is fixed.
+                     Default: after the last app
   --restart          Restart the Dock after a change
   --dry-run          Print open/killall commands instead of running them (env DOCKCTL_DRY_RUN=1)
 

@@ -3,9 +3,13 @@
 import type { PlistDict, PlistValue } from "./plist";
 
 export const FINDER_PATH = "/System/Library/CoreServices/Finder.app";
+/** Finder is always the first Dock slot, as the user sees it. */
+export const FINDER_SLOT = 1;
+/** The first pinned app after Finder. */
+export const FIRST_PINNED_SLOT = 2;
 
 export interface DockApp {
-  /** 0 is Finder; 1..N are pinned apps in Dock order (spacers are not numbered). */
+  /** 1 is Finder; 2..N+1 are pinned apps in Dock order (spacers are not numbered). */
   slot: number;
   name: string;
   path: string | null;
@@ -24,7 +28,7 @@ export class DockError extends Error {
 }
 
 export const finderSlot = (): DockApp => ({
-  slot: 0,
+  slot: FINDER_SLOT,
   name: "Finder",
   path: FINDER_PATH,
   bundleId: "com.apple.finder",
@@ -86,11 +90,11 @@ export function tileToApp(tile: PlistValue, slot: number, tileIndex: number): Do
   return { slot, name, path, bundleId: asString(data["bundle-identifier"]), tileIndex };
 }
 
-/** Slot 0 = Finder, then every non-spacer `persistent-apps` tile numbered 1..N. */
+/** Slot 1 = Finder, then every non-spacer `persistent-apps` tile numbered 2..N+1, so `slots[i].slot === i + 1`. */
 export function dockSlots(root: PlistValue): DockApp[] {
   const slots = [finderSlot()];
   persistentApps(root).forEach((tile, tileIndex) => {
-    if (!isSpacer(tile)) slots.push(tileToApp(tile, slots.length, tileIndex));
+    if (!isSpacer(tile)) slots.push(tileToApp(tile, slots.length + 1, tileIndex));
   });
   return slots;
 }
@@ -106,7 +110,8 @@ export function resolveSlot(slots: DockApp[], query: string): DockApp {
     const slot = Number(trimmed);
     const app = slots.find((s) => s.slot === slot);
     if (!app) {
-      throw new DockError(`slot ${slot} is empty: the Dock has slots 0..${slots.length - 1}`);
+      const range = `the Dock has slots ${FINDER_SLOT}..${slots.length}, with Finder at ${FINDER_SLOT}`;
+      throw new DockError(slot < FINDER_SLOT ? `slot ${slot} does not exist: ${range}` : `slot ${slot} is empty: ${range}`);
     }
     return app;
   }

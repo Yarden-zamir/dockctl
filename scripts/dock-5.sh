@@ -8,7 +8,7 @@
 # Optional parameters:
 # @raycast.packageName dockctl
 # @raycast.icon 🔢
-# @raycast.description Switch to the app in Dock slot 5 (slot 0 is Finder)
+# @raycast.description Switch to the app in Dock slot 5 (slot 1 is Finder)
 # @raycast.author yarden-zamir
 # @raycast.authorURL https://github.com/Yarden-zamir
 
@@ -20,10 +20,19 @@ for candidate in "$(command -v dockctl 2>/dev/null)" "$HOME/.local/bin/dockctl" 
   fi
 done
 
-# dockctl is not installed: read the Dock plist directly. Spacers are not numbered.
+# dockctl is not installed: read the Dock plist directly. Slot 1 is Finder; pinned apps start at
+# slot 2 and spacers are not numbered.
+finder=/System/Library/CoreServices/Finder.app
+if ((slot == 1)); then
+  if [[ -n "${DOCKCTL_DRY_RUN:-}" && "${DOCKCTL_DRY_RUN}" != 0 ]]; then
+    echo "/usr/bin/open $finder"
+    exit 0
+  fi
+  exec /usr/bin/open "$finder"
+fi
 plist="${DOCKCTL_PLIST:-$HOME/Library/Preferences/com.apple.dock.plist}"
 buddy=/usr/libexec/PlistBuddy
-count=0
+count=1
 index=0
 while type=$("$buddy" -c "Print :persistent-apps:$index:tile-type" "$plist" 2>/dev/null); do
   if [[ "$type" != *spacer* ]]; then

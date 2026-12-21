@@ -3,16 +3,18 @@
 Switch to macOS Dock apps by slot number, from the terminal, a Tinycast or Raycast extension,
 or script commands.
 
-Slot `0` is always Finder. Slots `1..N` are your pinned apps in Dock order, so `dockctl switch 10`
-opens the tenth app after Finder. Spacers are not numbered.
+Slots count the Dock the way you see it, from 1. Slot `1` is always Finder, and slots `2..N` are
+your pinned apps in Dock order. So `dockctl switch 1` opens Finder, `dockctl switch 2` opens the
+first app after Finder, and `dockctl switch 10` opens the ninth app after Finder. Spacers are not
+numbered.
 
 ```console
 $ dockctl list
-0  Finder              /System/Library/CoreServices/Finder.app
-1  Safari              /Applications/Safari.app
-2  Slack               /Applications/Slack.app
-3  Visual Studio Code  /Applications/Visual Studio Code.app
-$ dockctl switch 2        # or: dockctl switch slack
+1  Finder              /System/Library/CoreServices/Finder.app
+2  Safari              /Applications/Safari.app
+3  Slack               /Applications/Slack.app
+4  Visual Studio Code  /Applications/Visual Studio Code.app
+$ dockctl switch 3        # or: dockctl switch slack
 ```
 
 ## Install
@@ -36,7 +38,7 @@ themselves.
 ```text
 dockctl list [--json] [--source plist|live]
 dockctl switch <index|name> [--source plist|live] [HUD options]   aliases: open, focus
-dockctl add <app-path> [--position <1..N>] [--restart]
+dockctl add <app-path> [--position <2..N+1>] [--restart]
 dockctl remove <index|name> [--restart]
 dockctl move <from-index> <to-index> [--restart]
 dockctl backup [file]                                 stdout when no file is given
@@ -53,6 +55,10 @@ dockctl --version | --help
   It takes a few milliseconds and needs no permission.
 - **`--source live`** asks System Events for the Dock's items, so it also numbers running apps
   that are not pinned. It needs Accessibility access for the app running `dockctl`.
+- **Finder is fixed at slot 1.** `remove 1` and `move 1 …` fail, and so does `move … 1`. Pinned
+  apps live in slots `2..N`. `add --position 2` puts an app right after Finder and shifts the app
+  that was there one slot right. `--position 1` means the same as `2`. Without `--position`, `add`
+  appends after the last app.
 - **Edits** (`add`, `remove`, `move`, `restore`) go through `defaults import com.apple.dock`, so
   the preferences daemon sees them. The Dock shows them after `killall Dock`, which `--restart`
   runs for you.
@@ -79,7 +85,7 @@ hotkey press shows which app it picked. It points right of a left Dock and left 
 Flags beat environment variables. A bad flag is a usage error. A bad environment value is ignored,
 so a stale setting never breaks a hotkey. The HUD never fails a switch, and `--dry-run` skips it.
 
-- **`dockctl hud preview 2 --theme slot-strip`** shows the HUD for slot 2 without switching. Use it
+- **`dockctl hud preview 3 --theme slot-strip`** shows the HUD for slot 3 without switching. Use it
   to try themes.
 - **`dockctl hud status`** says whether the helper runs, whether it has Accessibility access and how
   many Dock icons it found.
@@ -100,8 +106,8 @@ under the pointer. The helper keeps the permissions of whichever app started it,
 
 | Theme | Look |
 | --- | --- |
-| `glass-pill` | Dark pill with an `F2` keycap, the app name and a blue rim glow |
-| `slot-strip` | `F1`..`F10` badges lined up over the Dock icons, the active one reading `F3 · Slack` |
+| `glass-pill` | Dark pill with an `F3` keycap, the app name and a blue rim glow. Slot 1 reads `F1 · Finder` |
+| `slot-strip` | `F1`..`F10` badges lined up over Finder and the next nine Dock icons, the active one reading `F3 · Slack` |
 | `neo-brutalist` | Yellow and black, `2px` border, hard offset shadow, uppercase name |
 | `custom` | Your stylesheet on top of the base layout. Falls back to `glass-pill` if the file is missing |
 
@@ -121,7 +127,7 @@ The DOM is stable, so you can style any part of it:
   <div class="hud-pill"><span class="hud-key">F3</span><span class="hud-name">Slack</span></div>
   <div class="hud-strip">
     <div class="hud-slot-item" data-slot="1" data-selected="false">
-      <span class="hud-slot-key">F1</span><span class="hud-slot-name">Safari</span>
+      <span class="hud-slot-key">F1</span><span class="hud-slot-name">Finder</span>
     </div>
     …
   </div>
@@ -132,7 +138,7 @@ The DOM is stable, so you can style any part of it:
 | --- | --- |
 | `#dock-hud[data-theme]` | Active theme. Scope custom rules to `[data-theme="custom"]` |
 | `[data-orientation]` | `bottom`, `left` or `right` for the Dock side; `fallback` when the HUD is centred and has no pointer |
-| `[data-slot]` | Slot number of the selected app, `0` for Finder |
+| `[data-slot]` | Slot number of the selected app, `1` for Finder |
 | `[data-visible]` | `true` while shown. The base style fades opacity out over `--fade-ms` |
 | `[data-aligned]` | `true` when strip badges sit over their Dock icons |
 | `.hud-pill`, `.hud-key`, `.hud-name` | The pill, its keycap and the app name |
@@ -147,9 +153,9 @@ Reduce Motion turns the fade off.
 
 ## Tinycast or Raycast extension
 
-The extension has **List Dock Apps**, which shows numbered slots with actions to switch, copy the
-path or show the app in Finder, and **Switch to Dock Slot 1** to **10**, which switch without
-opening a window.
+The extension has **List Dock Apps**, which shows numbered slots in Dock order, Finder first at
+slot 1, with actions to switch, copy the path or show the app in Finder, and **Switch to Dock
+Slot 1** to **10**, which switch without opening a window. Slot 1 is Finder.
 
 - **Tinycast**: Settings → Extensions → Install New → **Install from GitHub**, then enter
   `Yarden-zamir/dockctl/tree/main/extension`.
@@ -163,13 +169,15 @@ passes them to `dockctl` as the `DOCKCTL_HUD*` variables. Without `dockctl`, it 
 
 ## Script commands
 
-`scripts/dock-1.sh` to `scripts/dock-10.sh` are Raycast script commands in silent mode. Import the
+`scripts/dock-1.sh` to `scripts/dock-10.sh` are Raycast script commands in silent mode. `dock-1.sh`
+opens Finder, and `dock-2.sh` to `dock-10.sh` open the first nine apps after it. Import the
 `scripts/` folder with Tinycast's **Import Raycast Scripts**, or add it as a script directory in
 Raycast.
 
 ## Hotkeys
 
-Assign F1 to F10 to **Switch to Dock Slot 1** to **10** in Tinycast's hotkey settings. Tinycast
+Assign F1 to F10 to **Switch to Dock Slot 1** to **10** in Tinycast's hotkey settings. F1 is
+Finder and F2 to F10 are the next nine Dock apps, matching the `slot-strip` badges. Tinycast
 accepts a bare F-key as a hotkey, so one key press brings each Dock app forward. On keyboards whose
 top row sends media keys, Tinycast's Key Remapping can turn those keys back into F-keys, or you can
 hold fn.

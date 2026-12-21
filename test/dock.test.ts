@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DockError,
   FINDER_PATH,
+  FINDER_SLOT,
   dockSlots,
   fileUrlToPath,
   openArgs,
@@ -15,27 +16,28 @@ import { APP_NAMES, dockXml } from "./helpers";
 const slots = dockSlots(parsePlistXml(dockXml()));
 
 describe("dockSlots", () => {
-  test("slot 0 is always Finder", () => {
-    expect(slots[0]).toMatchObject({ slot: 0, name: "Finder", path: FINDER_PATH, tileIndex: -1 });
+  test("slot 1 is always Finder", () => {
+    expect(FINDER_SLOT).toBe(1);
+    expect(slots[0]).toMatchObject({ slot: 1, name: "Finder", path: FINDER_PATH, tileIndex: -1 });
     expect(dockSlots({})[0]!.name).toBe("Finder");
     expect(dockSlots({}).length).toBe(1);
   });
 
-  test("slots 1..N follow persistent-apps order, skipping spacers", () => {
+  test("slots 2..N+1 follow persistent-apps order, skipping spacers", () => {
     expect(slots.map((s) => s.name)).toEqual(["Finder", ...APP_NAMES]);
-    expect(slots.map((s) => s.slot)).toEqual(slots.map((_, i) => i));
+    expect(slots.map((s) => s.slot)).toEqual(slots.map((_, i) => i + 1));
     // The spacer sits at tile index 2, so apps after it are one tile further on.
     expect(slots[2]!.tileIndex).toBe(1);
     expect(slots[3]!.tileIndex).toBe(3);
   });
 
-  test("slot 10 is the tenth pinned app, never Finder", () => {
+  test("slot 1 is Finder, slot 2 the first pinned app, slot 10 the ninth", () => {
+    expect(resolveSlot(slots, "1").name).toBe("Finder");
+    expect(resolveSlot(slots, "2").name).toBe(APP_NAMES[0]!);
     const ten = resolveSlot(slots, "10");
-    expect(ten.name).toBe(APP_NAMES[9]!);
-    expect(ten.name).not.toBe("Finder");
-    expect(ten.path).toBe("/Applications/Zoom.app");
-    expect(resolveSlot(slots, "0").name).toBe("Finder");
-    expect(resolveSlot(slots, "1").name).toBe(APP_NAMES[0]!);
+    expect(ten.name).toBe(APP_NAMES[8]!);
+    expect(ten.path).toBe("/Applications/Music.app");
+    expect(() => resolveSlot(slots, "0")).toThrow(/slot 0 does not exist: the Dock has slots 1..12, with Finder at 1/);
   });
 
   test("decodes paths and bundle ids", () => {
@@ -69,14 +71,14 @@ describe("resolveSlot", () => {
   });
 
   test("matches the bundle file name when the label differs", () => {
-    const custom = [...slots, { slot: 12, name: "Zoom Workplace", path: "/Applications/zoom.us.app", bundleId: null, tileIndex: 12 }];
+    const custom = [...slots, { slot: 13, name: "Zoom Workplace", path: "/Applications/zoom.us.app", bundleId: null, tileIndex: 12 }];
     expect(resolveSlot(custom, "zoom.us").name).toBe("Zoom Workplace");
   });
 
   test("ambiguous, unknown and out-of-range queries fail", () => {
     expect(() => resolveSlot(slots, "goo")).toThrow(/more than one app/);
     expect(() => resolveSlot(slots, "nope")).toThrow(/no Dock app matches/);
-    expect(() => resolveSlot(slots, "12")).toThrow(/slot 12 is empty: the Dock has slots 0..11/);
+    expect(() => resolveSlot(slots, "13")).toThrow(/slot 13 is empty: the Dock has slots 1..12/);
     expect(() => resolveSlot(slots, "")).toThrow(/missing/);
   });
 });
@@ -103,7 +105,7 @@ describe("paths", () => {
 });
 
 describe("parseLiveOutput", () => {
-  test("keeps application items in order with Finder as slot 0", () => {
+  test("keeps application items in order with Finder as slot 1", () => {
     const output = [
       "AXApplicationDockItem\tFinder\tfile:///System/Library/CoreServices/Finder.app/",
       "AXApplicationDockItem\tSafari\tfile:///Applications/Safari.app/",
@@ -114,9 +116,9 @@ describe("parseLiveOutput", () => {
       "",
     ].join("\n");
     expect(parseLiveOutput(output)).toEqual([
-      { slot: 0, name: "Finder", path: FINDER_PATH, bundleId: null, tileIndex: -1 },
-      { slot: 1, name: "Safari", path: "/Applications/Safari.app", bundleId: null, tileIndex: -1 },
-      { slot: 2, name: "Preview", path: null, bundleId: null, tileIndex: -1 },
+      { slot: 1, name: "Finder", path: FINDER_PATH, bundleId: null, tileIndex: -1 },
+      { slot: 2, name: "Safari", path: "/Applications/Safari.app", bundleId: null, tileIndex: -1 },
+      { slot: 3, name: "Preview", path: null, bundleId: null, tileIndex: -1 },
     ]);
   });
 });

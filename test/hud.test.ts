@@ -54,10 +54,13 @@ describe("resolveHudOptions", () => {
 });
 
 describe("requests", () => {
-  test("the strip lists slots 1..10, plus the selected slot beyond them", () => {
-    expect(stripSlots(slots).map((s) => s.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  test("the strip lists slots 1..10 starting with Finder, plus the selected slot beyond them", () => {
+    const strip = stripSlots(slots);
+    expect(strip.map((s) => s.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(strip[0]).toEqual({ slot: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app" });
+    expect(strip[1]!.name).toBe("Safari");
     expect(stripSlots(slots, 11).map((s) => s.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(stripSlots(slots, 0).map((s) => s.slot)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(stripSlots(slots, 1).map((s) => s.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
   test("show request carries the app, the strip and the options", () => {
     const options = resolveHudOptions({ theme: "custom", customCss: "/c.css", duration: "700" }, {});
@@ -65,7 +68,7 @@ describe("requests", () => {
     expect(request).toMatchObject({
       v: 1,
       action: "show",
-      slot: 3,
+      slot: 4,
       name: "Slack",
       path: "/Applications/Slack.app",
       bundleId: "com.example.slack",
@@ -73,7 +76,9 @@ describe("requests", () => {
       customCssPath: "/c.css",
       durationMs: 700,
     });
-    expect(request.slots![0]).toEqual({ slot: 1, name: "Safari", path: "/Applications/Safari.app" });
+    expect(request.slots![0]).toEqual({ slot: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app" });
+    expect(request.slots![1]).toEqual({ slot: 2, name: "Safari", path: "/Applications/Safari.app" });
+    expect(showRequest(slots[0]!, slots, options)).toMatchObject({ slot: 1, name: "Finder", bundleId: "com.apple.finder" });
   });
 });
 
@@ -177,20 +182,23 @@ describe("transport", () => {
       const r = await cli(["hud", "preview", "slack", "--theme", "slot-strip", "--duration", "800"], { DOCKCTL_HUD_THEME: "custom" });
       expect(r).toEqual({ code: 0, out: "", err: "" });
       expect(received).toHaveLength(1);
-      expect(received[0]).toMatchObject({ action: "show", slot: 3, name: "Slack", theme: "slot-strip", durationMs: 800 });
+      expect(received[0]).toMatchObject({ action: "show", slot: 4, name: "Slack", theme: "slot-strip", durationMs: 800 });
     });
 
     test("hud preview --dry-run prints the request and contacts nothing", async () => {
       await listen();
-      const r = await cli(["hud", "preview", "2", "--dry-run", "--theme", "neo-brutalist"]);
+      const r = await cli(["hud", "preview", "3", "--dry-run", "--theme", "neo-brutalist"]);
       expect(r.code).toBe(0);
-      expect(JSON.parse(r.out)).toMatchObject({ action: "show", slot: 2, name: "Mail", theme: "neo-brutalist" });
+      expect(JSON.parse(r.out)).toMatchObject({ action: "show", slot: 3, name: "Mail", theme: "neo-brutalist" });
+      const finder = JSON.parse((await cli(["hud", "preview", "1", "--dry-run"])).out);
+      expect(finder).toMatchObject({ action: "show", slot: 1, name: "Finder", theme: "glass-pill" });
+      expect(finder.slots[0]).toMatchObject({ slot: 1, name: "Finder" });
       expect(received).toHaveLength(0);
     });
 
     test("switch with --dry-run skips the HUD", async () => {
       await listen();
-      const r = await cli(["switch", "2", "--dry-run", "--theme", "slot-strip"]);
+      const r = await cli(["switch", "3", "--dry-run", "--theme", "slot-strip"]);
       expect(r).toEqual({ code: 0, out: "/usr/bin/open /Applications/Mail.app", err: "" });
       expect(received).toHaveLength(0);
     });

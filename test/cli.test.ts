@@ -68,16 +68,18 @@ describe("help and version", () => {
 });
 
 describe("list", () => {
-  test("text output numbers Finder 0 then apps 1..N", () => {
+  test("text output numbers Finder 1 then apps 2..N", () => {
     const lines = cli(["list"]).out.split("\n");
     expect(lines.length).toBe(APP_NAMES.length + 1);
-    expect(lines[0]).toMatch(/^ 0  Finder\s+\/System\/Library\/CoreServices\/Finder\.app$/);
-    expect(lines[10]).toMatch(/^10  Zoom\s+\/Applications\/Zoom\.app$/);
+    expect(lines[0]).toMatch(/^ 1  Finder\s+\/System\/Library\/CoreServices\/Finder\.app$/);
+    expect(lines[1]).toMatch(/^ 2  Safari\s+\/Applications\/Safari\.app$/);
+    expect(lines[10]).toMatch(/^11  Zoom\s+\/Applications\/Zoom\.app$/);
   });
   test("--json", () => {
     const slots = JSON.parse(cli(["list", "--json"]).out);
-    expect(slots[0]).toEqual({ slot: 0, name: "Finder", path: "/System/Library/CoreServices/Finder.app", bundleId: "com.apple.finder" });
-    expect(slots[10].name).toBe("Zoom");
+    expect(slots[0]).toEqual({ slot: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app", bundleId: "com.apple.finder" });
+    expect(slots[1]).toMatchObject({ slot: 2, name: "Safari" });
+    expect(slots[10]).toMatchObject({ slot: 11, name: "Zoom" });
   });
   test("--plist overrides DOCKCTL_PLIST", () => {
     const other = fixturePlist(dir, dockXml(["Solo"]), "other.plist");
@@ -90,9 +92,11 @@ describe("list", () => {
 });
 
 describe("switch", () => {
-  test("slot 10 opens the tenth app, slot 0 opens Finder", () => {
-    expect(cli(["switch", "10"]).out).toBe("/usr/bin/open /Applications/Zoom.app");
-    expect(cli(["switch", "0"]).out).toBe("/usr/bin/open /System/Library/CoreServices/Finder.app");
+  test("slot 1 opens Finder, slot 2 the first app after it, slot 10 the ninth", () => {
+    expect(cli(["switch", "1"]).out).toBe("/usr/bin/open /System/Library/CoreServices/Finder.app");
+    expect(cli(["switch", "2"]).out).toBe("/usr/bin/open /Applications/Safari.app");
+    expect(cli(["switch", "10"]).out).toBe("/usr/bin/open /Applications/Music.app");
+    expect(cli(["switch", "11"]).out).toBe("/usr/bin/open /Applications/Zoom.app");
   });
   test("by name, and the open/focus aliases", () => {
     expect(cli(["switch", "slack"]).out).toBe("/usr/bin/open /Applications/Slack.app");
@@ -103,7 +107,8 @@ describe("switch", () => {
     expect(cli(["switch"]).code).toBe(2);
     const empty = cli(["switch", "42"]);
     expect(empty.code).toBe(1);
-    expect(empty.err).toContain("slot 42 is empty");
+    expect(empty.err).toContain("slot 42 is empty: the Dock has slots 1..12, with Finder at 1");
+    expect(cli(["switch", "0"]).err).toContain("slot 0 does not exist: the Dock has slots 1..12");
     expect(cli(["switch", "goo"]).err).toContain("more than one app");
     expect(cli(["switch", "1", "2"]).code).toBe(2);
   });
@@ -114,14 +119,24 @@ describe("add", () => {
     const app = fakeApp(dir, "New Thing", "com.example.newthing");
     const r = cli(["add", app]);
     expect(r.code).toBe(0);
-    expect(r.out).toBe("Added New Thing at slot 12");
+    expect(r.out).toBe("Added New Thing at slot 13");
     const slots = JSON.parse(cli(["list", "--json"]).out);
-    expect(slots[12]).toEqual({ slot: 12, name: "New Thing", path: app, bundleId: "com.example.newthing" });
+    expect(slots[12]).toEqual({ slot: 13, name: "New Thing", path: app, bundleId: "com.example.newthing" });
   });
-  test("--position inserts before the current occupant", () => {
+  test("--position inserts before the current occupant; 2 is right after Finder", () => {
     const app = fakeApp(dir, "Early");
-    expect(cli(["add", app, "--position", "1"]).out).toBe("Added Early at slot 1");
+    expect(cli(["add", app, "--position", "2"]).out).toBe("Added Early at slot 2");
     expect(names().slice(0, 3)).toEqual(["Finder", "Early", "Safari"]);
+    cli(["add", fakeApp(dir, "Middle"), "--position", "4"]);
+    expect(names().slice(0, 5)).toEqual(["Finder", "Early", "Safari", "Middle", "Mail"]);
+  });
+  test("--position 1 maps to 2, since Finder stays at slot 1", () => {
+    expect(cli(["add", fakeApp(dir, "First"), "--position", "1"]).out).toBe("Added First at slot 2 (slot 1 is always Finder)");
+    expect(names().slice(0, 3)).toEqual(["Finder", "First", "Safari"]);
+  });
+  test("--position one past the last slot appends", () => {
+    expect(cli(["add", fakeApp(dir, "Last"), "--position", "13"]).out).toBe("Added Last at slot 13");
+    expect(names().at(-1)).toBe("Last");
   });
   test("keeps unrelated keys and tile data intact", () => {
     const before = toXml(plist);
@@ -138,28 +153,30 @@ describe("add", () => {
     expect(cli(["add", join(dir, "Nope.app")]).err).toContain("not an app bundle");
     const app = fakeApp(dir, "Dup");
     cli(["add", app]);
-    expect(cli(["add", app]).err).toContain("Dup is already in the Dock at slot 12");
-    expect(cli(["add", fakeApp(dir, "Far"), "--position", "99"]).err).toContain("out of range: use 1..13");
+    expect(cli(["add", app]).err).toContain("Dup is already in the Dock at slot 13");
+    expect(cli(["add", fakeApp(dir, "Far"), "--position", "99"]).err).toContain("out of range: use 2..14");
     expect(cli(["add", fakeApp(dir, "Neg"), "--position", "0"]).code).toBe(2);
     expect(cli(["add", fakeApp(dir, "Abc"), "--position", "x"]).code).toBe(2);
   });
   test("--restart runs killall Dock (dry run)", () => {
-    expect(cli(["add", fakeApp(dir, "R"), "--restart"]).out).toBe("Added R at slot 12\n/usr/bin/killall Dock");
+    expect(cli(["add", fakeApp(dir, "R"), "--restart"]).out).toBe("Added R at slot 13\n/usr/bin/killall Dock");
   });
 });
 
 describe("remove", () => {
   test("by index and by name", () => {
-    expect(cli(["remove", "10"]).out).toBe("Removed Zoom from slot 10");
-    expect(cli(["rm", "mail"]).out).toBe("Removed Mail from slot 2");
+    expect(cli(["remove", "11"]).out).toBe("Removed Zoom from slot 11");
+    expect(cli(["rm", "mail"]).out).toBe("Removed Mail from slot 3");
     expect(names()).toEqual(["Finder", ...APP_NAMES.filter((n) => n !== "Zoom" && n !== "Mail")]);
   });
   test("keeps the spacer", () => {
-    cli(["remove", "1"]);
+    cli(["remove", "2"]);
     expect(toXml(plist)).toContain("small-spacer-tile");
   });
   test("Finder and unknown apps cannot be removed", () => {
-    expect(cli(["remove", "0"]).err).toContain("Finder is always first");
+    expect(cli(["remove", "1"]).err).toContain("Finder is always slot 1 in the Dock and cannot be removed");
+    expect(cli(["remove", "finder"]).err).toContain("Finder is always slot 1 in the Dock and cannot be removed");
+    expect(cli(["remove", "0"]).err).toContain("slot 0 does not exist");
     expect(cli(["remove", "nope"]).code).toBe(1);
     expect(names()).toEqual(["Finder", ...APP_NAMES]);
   });
@@ -167,26 +184,30 @@ describe("remove", () => {
 
 describe("move", () => {
   test.each([
-    [1, 3, ["Mail", "Slack", "Safari", "Visual Studio Code"]],
-    [3, 1, ["Slack", "Safari", "Mail", "Visual Studio Code"]],
-    [1, 11, ["Mail", "Slack"]],
+    [2, 4, ["Mail", "Slack", "Safari", "Visual Studio Code"]],
+    [4, 2, ["Slack", "Safari", "Mail", "Visual Studio Code"]],
+    [2, 12, ["Mail", "Slack"]],
   ])("%p → %p", (from, to, prefix) => {
     const r = cli(["move", String(from), String(to)]);
     expect(r.code).toBe(0);
     const after = names();
+    expect(after[0]).toBe("Finder");
     expect(after.slice(1, 1 + prefix.length)).toEqual(prefix as string[]);
-    expect(after[to]).toBe(APP_NAMES[from - 1]!);
+    expect(after[to - 1]).toBe(APP_NAMES[from - 2]!);
     expect(after.length).toBe(APP_NAMES.length + 1);
   });
   test("move to the last slot", () => {
-    cli(["move", "1", "11"]);
+    expect(cli(["move", "2", "12"]).out).toBe("Moved Safari from slot 2 to slot 12");
     expect(names()[11]).toBe("Safari");
   });
-  test("errors", () => {
-    expect(cli(["move", "0", "2"]).err).toContain("from 0 is out of range: use 1..11");
-    expect(cli(["move", "1", "12"]).err).toContain("out of range");
-    expect(cli(["move", "1"]).code).toBe(2);
-    expect(cli(["move", "2", "2"]).out).toBe("Mail is already at slot 2");
+  test("errors: Finder is fixed at slot 1", () => {
+    expect(cli(["move", "1", "3"]).err).toContain("Finder is always slot 1 in the Dock and cannot be moved");
+    expect(cli(["move", "3", "1"]).err).toContain("Finder is always slot 1 in the Dock and cannot be displaced");
+    expect(cli(["move", "0", "3"]).err).toContain("from 0 is out of range: use 2..12");
+    expect(cli(["move", "2", "13"]).err).toContain("to 13 is out of range: use 2..12");
+    expect(cli(["move", "2"]).code).toBe(2);
+    expect(cli(["move", "3", "3"]).out).toBe("Mail is already at slot 3");
+    expect(names()).toEqual(["Finder", ...APP_NAMES]);
   });
 });
 
@@ -205,8 +226,8 @@ describe("backup and restore", () => {
     const file = join(dir, "dock.json");
     const original = toXml(plist);
     cli(["backup", file]);
-    cli(["remove", "1"]);
-    cli(["move", "1", "5"]);
+    cli(["remove", "2"]);
+    cli(["move", "2", "6"]);
     expect(toXml(plist)).not.toBe(original);
     expect(cli(["restore", file]).out).toBe(`Restored ${APP_NAMES.length} apps from ${file}`);
     expect(toXml(plist)).toBe(original);
@@ -217,7 +238,7 @@ describe("backup and restore", () => {
     const file = join(dir, "apps.json");
     writeFileSync(file, JSON.stringify({ format: "dockctl-backup", version: 1, apps: [{ path: a }] }));
     expect(cli(["restore", file]).code).toBe(0);
-    expect(JSON.parse(cli(["list", "--json"]).out)[1]).toEqual({ slot: 1, name: "Alpha", path: a, bundleId: "com.example.alpha" });
+    expect(JSON.parse(cli(["list", "--json"]).out)[1]).toEqual({ slot: 2, name: "Alpha", path: a, bundleId: "com.example.alpha" });
   });
 
   test("bad backups are refused without touching the plist", () => {
@@ -235,7 +256,7 @@ describe("backup and restore", () => {
   });
 
   test("write commands refuse --source live", () => {
-    expect(cli(["remove", "1", "--source", "live"]).code).toBe(2);
+    expect(cli(["remove", "2", "--source", "live"]).code).toBe(2);
   });
 });
 

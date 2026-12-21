@@ -40,17 +40,18 @@ describe("script commands", () => {
     expect(text).toContain("# @raycast.schemaVersion 1");
     expect(text).toContain(`# @raycast.title Dock Slot ${n}`);
     expect(text).toContain("# @raycast.mode silent");
-    const name = APP_NAMES[n - 1]!;
-    expect(sh(n)).toEqual({ code: 0, out: `/usr/bin/open /Applications/${name}.app`, err: "" });
+    const path = n === 1 ? "/System/Library/CoreServices/Finder.app" : `/Applications/${APP_NAMES[n - 2]!}.app`;
+    expect(sh(n)).toEqual({ code: 0, out: `/usr/bin/open ${path}`, err: "" });
   });
 
   test("decodes escaped paths and reports empty slots", () => {
     const odd = fixturePlist(dir, dockXml(["T3 Code (Nightly)", "Über App"], { spacer: false }), "odd.plist");
-    expect(sh(1, odd).out).toBe("/usr/bin/open /Applications/T3 Code (Nightly).app");
-    expect(sh(2, odd).out).toBe("/usr/bin/open /Applications/Über App.app");
-    const empty = sh(3, odd);
+    expect(sh(1, odd).out).toBe("/usr/bin/open /System/Library/CoreServices/Finder.app");
+    expect(sh(2, odd).out).toBe("/usr/bin/open /Applications/T3 Code (Nightly).app");
+    expect(sh(3, odd).out).toBe("/usr/bin/open /Applications/Über App.app");
+    const empty = sh(4, odd);
     expect(empty.code).toBe(1);
-    expect(empty.err).toBe("Dock slot 3 is empty");
+    expect(empty.err).toBe("Dock slot 4 is empty");
   });
 });
 
@@ -94,8 +95,8 @@ describe("extension", () => {
       const dock = await import("../extension/src/dock");
       expect(dock.findDockctl()).toBe(join(dir, "dockctl"));
       const slots = dock.readSlots();
-      expect(slots[0]!.name).toBe("Finder");
-      expect(slots[10]!.name).toBe("Zoom");
+      expect(slots[0]).toMatchObject({ slot: 1, name: "Finder" });
+      expect(slots[10]).toMatchObject({ slot: 11, name: "Zoom" });
       expect(dock.switchSlot(10)).toBeNull(); // dry run: dockctl prints instead of opening
     });
 
@@ -107,7 +108,7 @@ describe("extension", () => {
       } catch (error) {
         message = dock.errorMessage(error);
       }
-      expect(message).toBe("slot 42 is empty: the Dock has slots 0..11");
+      expect(message).toBe("slot 42 is empty: the Dock has slots 1..12, with Finder at 1");
     });
   });
 });

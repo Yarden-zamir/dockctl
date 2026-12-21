@@ -2,8 +2,8 @@ import { Action, ActionPanel, Icon, List, closeMainWindow, getPreferenceValues, 
 import { useEffect, useState } from "react";
 import { errorMessage, readSlots, switchSlot, type DockApp, type HudPreferences } from "./dock";
 
-/** Number-row order: 1..N, then Finder as 0. */
-const byKeyOrder = (a: DockApp, b: DockApp) => (a.slot === 0 ? 1 : b.slot === 0 ? -1 : a.slot - b.slot);
+/** Dock order: Finder at slot 1, then the pinned apps. */
+const bySlot = (a: DockApp, b: DockApp) => a.slot - b.slot;
 
 export default function Command() {
   const [slots, setSlots] = useState<DockApp[] | null>(null);
@@ -11,7 +11,7 @@ export default function Command() {
 
   useEffect(() => {
     try {
-      setSlots(readSlots().sort(byKeyOrder));
+      setSlots(readSlots().sort(bySlot));
     } catch (e) {
       setError(errorMessage(e));
     }
