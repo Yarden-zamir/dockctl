@@ -1,8 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { SLOT_COUNT, stale } from "../tools/generate";
-import { APP_NAMES, dockXml, fixturePlist, tempDir } from "./helpers";
+import { APP_NAMES, dockXml, fakeApp, fixturePlist, tempDir } from "./helpers";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -71,44 +71,63 @@ describe("extension", () => {
     }
   });
 
-  describe("with dockctl on PATH", () => {
+  describe("a hotkey press", () => {
     const dir = tempDir();
-    const saved = { ...process.env };
-    beforeAll(() => {
-      const shim = join(dir, "dockctl");
-      writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${join(root, "src/cli.ts")}" "$@"\n`);
-      chmodSync(shim, 0o755);
-      Object.assign(process.env, {
-        PATH: `${dir}:/usr/bin:/bin`,
-        DOCKCTL_PLIST: fixturePlist(dir),
-        DOCKCTL_DRY_RUN: "1",
+    const hud = join(dir, "hud");
+    const requestFile = join(hud, "hud.request.json");
+    const helper = join(dir, "dockctl-hud");
+    const app = fakeApp(dir, "Über App");
+    const xml = dockXml(["Über App", "Gone"], { spacer: false }).replace(
+      /file:\/\/\/Applications\/%C3%9Cber%20App\.app\//,
+      `file://${encodeURI(app)}/`,
+    );
+    const plist = fixturePlist(dir, xml);
+    const press = (slot: number, preferences = {}) => {
+      const bundle = join(root, `extension/switch-${slot}.js`);
+      const r = Bun.spawnSync([process.execPath, join(root, "test/press.ts"), bundle, JSON.stringify(preferences)], {
+        env: { PATH: dir, HOME: dir, DOCKCTL_PLIST: plist, DOCKCTL_HUD_DIR: hud },
       });
+      expect(r.stderr.toString()).toBe("");
+      return JSON.parse(r.stdout.toString()) as { opened: string[]; launched: string[]; errors: string[]; closed: number };
+    };
+    const helperRunsAs = (pid: number) => writeFileSync(join(hud, "hud.lock"), `${pid}\n`);
+    beforeAll(() => {
+      expect(Bun.spawnSync(["bun", "run", "build"], { cwd: join(root, "extension") }).exitCode).toBe(0);
     });
-    afterAll(() => {
-      for (const key of ["PATH", "DOCKCTL_PLIST", "DOCKCTL_DRY_RUN"]) {
-        if (saved[key] === undefined) delete process.env[key];
-        else process.env[key] = saved[key];
-      }
-    });
-
-    test("finds it and reads slots through it", async () => {
-      const dock = await import("../extension/src/dock");
-      expect(dock.findDockctl()).toBe(join(dir, "dockctl"));
-      const slots = dock.readSlots();
-      expect(slots[0]).toMatchObject({ slot: 1, name: "Finder" });
-      expect(slots[10]).toMatchObject({ slot: 11, name: "Zoom" });
-      expect(dock.switchSlot(10)).toBeNull(); // dry run: dockctl prints instead of opening
+    beforeEach(() => {
+      rmSync(hud, { recursive: true, force: true });
+      mkdirSync(hud);
+      writeFileSync(helper, "");
     });
 
-    test("surfaces dockctl's error text", async () => {
-      const dock = await import("../extension/src/dock");
-      let message = "";
-      try {
-        dock.switchSlot(42);
-      } catch (error) {
-        message = dock.errorMessage(error);
-      }
-      expect(message).toBe("slot 42 is empty: the Dock has slots 1..12, with Finder at 1");
+    test("starts no process while the HUD helper runs, and leaves it the request", () => {
+      helperRunsAs(process.pid);
+      expect(press(2, { hudTheme: "slot-strip", hudDurationMs: "900" })).toEqual({ opened: [app], launched: [], errors: [], closed: 1 });
+      expect(JSON.parse(readFileSync(requestFile, "utf8"))).toMatchObject({
+        v: 1, action: "show", slot: 2, name: "Über App", theme: "slot-strip", durationMs: 900,
+      });
+      expect(statSync(requestFile).mode & 0o777).toBe(0o600);
+    });
+
+    test("starts the helper only when none runs, or when it left a request unread", () => {
+      expect(press(1)).toMatchObject({ opened: ["/System/Library/CoreServices/Finder.app"], launched: [helper] });
+      expect(existsSync(requestFile)).toBe(false);
+      helperRunsAs(process.pid);
+      writeFileSync(requestFile, "{}");
+      expect(press(1).launched).toEqual([]);
+      utimesSync(requestFile, new Date(0), new Date(0));
+      expect(press(1).launched).toEqual([helper]);
+    });
+
+    test("starts nothing with the HUD off or not installed", () => {
+      expect(press(2, { hudEnabled: false })).toEqual({ opened: [app], launched: [], errors: [], closed: 1 });
+      rmSync(helper);
+      expect(press(2)).toEqual({ opened: [app], launched: [], errors: [], closed: 1 });
+    });
+
+    test("reports an empty slot and a missing app without opening anything", () => {
+      expect(press(9)).toEqual({ opened: [], launched: [], closed: 0, errors: ["Dock slot 9: slot 9 is empty: the Dock has slots 1..3, with Finder at 1"] });
+      expect(press(3)).toEqual({ opened: [], launched: [], closed: 0, errors: ["Dock slot 3: Gone is not at /Applications/Gone.app"] });
     });
   });
 });

@@ -39,21 +39,17 @@ final class HUDController {
     /// The panel reaches this far past the pointer tip, so shadows that fall toward the Dock are not clipped.
     static let overscan: CGFloat = 24
     static let fadeMs: Double = 140
-    static let idleTimeout: TimeInterval = 300
 
     private let panel: HUDPanel
     private let page: WebPage
     private let locator = DockLocator()
     private let axQueue = DispatchQueue(label: "dockctl.hud.ax", qos: .userInteractive)
-    private let shutdown: @MainActor () -> Void
     private let debug: Bool
 
     private var ready = false
     private var pending: HUDRequest?
     private var sequence: UInt64 = 0
     private var dismissWork: DispatchWorkItem?
-    private var lastActivity = Date()
-    private var idleTimer: Timer?
 
     private struct CSSFile {
         var path: String
@@ -65,9 +61,8 @@ final class HUDController {
     /// The custom CSS currently in the page ("" = none), so unchanged CSS is not resent.
     private var cssInPage = ""
 
-    init(debug: Bool, shutdown: @escaping @MainActor () -> Void) {
+    init(debug: Bool) {
         self.debug = debug
-        self.shutdown = shutdown
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.loadsSubresources = false
@@ -97,9 +92,6 @@ final class HUDController {
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
 
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkIdle() }
-        }
         load()
     }
 
@@ -126,16 +118,9 @@ final class HUDController {
         }
     }
 
-    func touch() { lastActivity = Date() }
-
-    private func checkIdle() {
-        if Date().timeIntervalSince(lastActivity) > Self.idleTimeout, !panel.isVisible { shutdown() }
-    }
-
     // MARK: Show
 
     func show(_ request: HUDRequest) {
-        touch()
         sequence &+= 1
         let current = sequence
         dismissWork?.cancel()

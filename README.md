@@ -89,15 +89,17 @@ so a stale setting never breaks a hotkey. The HUD never fails a switch, and `--d
   to try themes.
 - **`dockctl hud status`** says whether the helper runs, whether it has Accessibility access and how
   many Dock icons it found.
-- **`dockctl hud stop`** stops the helper. It also exits by itself after 5 minutes without requests.
+- **`dockctl hud stop`** stops the helper, which otherwise stays until you log out. Run it after installing
+  a new build, so the next switch starts that one.
 
 **How it works.** `dockctl-hud` is a small Swift helper with no Dock icon. The first switch starts
 it, and it listens on `~/.cache/dockctl/hud.sock` (directory `0700`, socket `0600`, one instance per
 user). It keeps one transparent WebKit page loaded, so later switches only update that page. The
-page loads nothing from the network.
+page loads nothing from the network. The extension leaves its requests in `hud.request.json` in the
+same directory, and the helper deletes each one as it reads it.
 
 **Placement needs Accessibility.** The helper reads Dock icon positions through the Accessibility
-API, as the app that ran `dockctl` (Tinycast, Raycast or your terminal). It never asks for the
+API, as the app that started it (Tinycast, Raycast or your terminal). It never asks for the
 permission. Without it, or when the Dock is hidden, the HUD shows at the bottom centre of the screen
 under the pointer. The helper keeps the permissions of whichever app started it, so run
 `dockctl hud stop` after granting access.
@@ -163,9 +165,14 @@ Slot 1** to **10**, which switch without opening a window. Slot 1 is Finder.
   `extension/`. The build writes one CommonJS `<command>.js` per command beside `package.json`.
 
 Extension preferences set the HUD for its commands: **Dock HUD** (on or off), **HUD Theme**,
-**Custom CSS** (a file, used with the Custom CSS theme) and **HUD Duration (ms)**. The extension
-passes them to `dockctl` as the `DOCKCTL_HUD*` variables. Without `dockctl`, it starts
-`dockctl-hud` itself when it finds one in `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`.
+**Custom CSS** (a file, used with the Custom CSS theme) and **HUD Duration (ms)**. The HUD needs
+`dockctl-hud` in `~/.local/bin`, `/opt/homebrew/bin` or `/usr/local/bin`. The extension starts it when it
+is not running, always after the switch.
+
+**A switch starts no process.** The extension does not need `dockctl`. It reads the Dock's plist itself and asks
+Tinycast or Raycast to open the app. macOS can hold every new process for seconds while the Mac is busy
+or its security software is checking launches, and a hotkey that runs commands waits for each one in
+turn.
 
 ## Script commands
 

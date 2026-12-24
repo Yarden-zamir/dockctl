@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -293,6 +293,22 @@ describe.skipIf(!existsSync(helper) || !!process.env.CI)("dockctl-hud", () => {
     expect(JSON.parse(await send('{"v":1,"action":"show","slot":1,"name":"x","theme":"sparkles"}\n')).error).toBe("unknown theme sparkles");
     expect(JSON.parse(await send('{"v":1,"action":"show"}\n')).error).toBe("show needs slot and name");
     expect(JSON.parse(await send(`{"v":1,"action":"status","name":"${"x".repeat(70_000)}"}\n`)).ok).toBe(false);
+  });
+
+  test("takes a request file, and leaves none behind", async () => {
+    const file = join(dir, "hud.request.json");
+    const put = async (text: string) => {
+      writeFileSync(`${file}.new`, text);
+      renameSync(`${file}.new`, file);
+      for (let i = 0; i < 100 && existsSync(file); i++) await Bun.sleep(10);
+      return existsSync(file);
+    };
+    const show = JSON.stringify({ v: 1, action: "show", slot: 1, name: "Finder", durationMs: 50 });
+    expect(await put(show)).toBe(false);
+    expect(await put("nope")).toBe(false);
+    expect(await put("x".repeat(70_000))).toBe(false);
+    expect(await put(show)).toBe(false);
+    expect(JSON.parse(await send('{"v":1,"action":"status"}\n')).ok).toBe(true);
   });
 
   test("stop exits and removes the socket", async () => {

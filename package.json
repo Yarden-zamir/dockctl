@@ -1,6 +1,6 @@
 {
   "name": "dockctl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fast macOS Dock reader and switcher: list, switch, add, remove, move, back up and restore Dock apps",
   "license": "MIT",
   "author": "yarden-zamir",

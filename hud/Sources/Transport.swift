@@ -7,6 +7,8 @@ struct HUDPaths {
     var directory: String
     var socket: String
     var lock: String
+    /// Where the extension leaves a request, so a hotkey needs no process and no socket to reach us.
+    var request: String
 
     static func resolve() -> HUDPaths {
         let environment = ProcessInfo.processInfo.environment
@@ -19,7 +21,8 @@ struct HUDPaths {
         return HUDPaths(
             directory: directory,
             socket: (directory as NSString).appendingPathComponent("hud.sock"),
-            lock: (directory as NSString).appendingPathComponent("hud.lock"))
+            lock: (directory as NSString).appendingPathComponent("hud.lock"),
+            request: (directory as NSString).appendingPathComponent("hud.request.json"))
     }
 
     /// Creates the directory with mode 0700 and tightens it if it already exists.
@@ -178,5 +181,44 @@ func sendLine(_ line: Data, to path: String, retryFor seconds: Double) -> Data? 
         Darwin.close(fd)
         if Date() >= deadline { return nil }
         usleep(25_000)
+    }
+}
+
+/// Hands over each request file renamed into `directory`, and deletes it so the writer knows it was read.
+final class RequestFileWatcher: @unchecked Sendable {
+    private let path: String
+    private let queue = DispatchQueue(label: "dockctl.hud.request-file", qos: .userInteractive)
+    private let source: any DispatchSourceFileSystemObject
+
+    init(paths: HUDPaths) throws {
+        path = paths.request
+        // Left over from before this instance; the request that started us carries the current one.
+        unlink(path)
+        let fd = open(paths.directory, O_EVTONLY | O_CLOEXEC)
+        guard fd >= 0 else { throw TransportError("cannot watch \(paths.directory): errno \(errno)") }
+        source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: queue)
+        source.setCancelHandler { Darwin.close(fd) }
+    }
+
+    func start(handler: @escaping @Sendable (Data) -> Void) {
+        let read: @Sendable () -> Void = { [path] in
+            if let line = Self.take(path) { handler(line) }
+        }
+        source.setEventHandler(handler: read)
+        source.resume()
+        // One may have landed before the watch was live.
+        queue.async(execute: read)
+    }
+
+    private static func take(_ path: String) -> Data? {
+        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { Darwin.close(fd) }
+        unlink(path)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_uid == getuid(), info.st_mode & S_IFMT == S_IFREG,
+            info.st_size > 0, info.st_size <= Limits.maxLine
+        else { return nil }
+        return try? FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd()
     }
 }
