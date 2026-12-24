@@ -1,4 +1,4 @@
-import { Action, ActionPanel, Icon, List, closeMainWindow, getPreferenceValues, showToast, Toast } from "@raycast/api";
+import { Action, ActionPanel, Icon, List, closeMainWindow, getPreferenceValues, open, showToast, Toast } from "@raycast/api";
 import { useEffect, useState } from "react";
 import { errorMessage, readSlots, switchSlot, type DockApp, type HudPreferences } from "./dock";
 
@@ -19,7 +19,7 @@ export default function Command() {
 
   const activate = async (app: DockApp) => {
     try {
-      switchSlot(app.slot, getPreferenceValues<HudPreferences>());
+      await switchSlot(app.slot, open, getPreferenceValues<HudPreferences>());
       await closeMainWindow();
     } catch (e) {
       await showToast({ style: Toast.Style.Failure, title: `Couldn't switch to ${app.name}`, message: errorMessage(e) });

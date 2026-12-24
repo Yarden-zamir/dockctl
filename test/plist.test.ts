@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   PlistData,
   PlistDate,
+  PlistParseError,
+  parsePlist,
+  parsePlistBinary,
   parsePlistXml,
   plistFromJson,
   plistToJson,
@@ -9,7 +12,8 @@ import {
   type PlistDict,
 } from "../src/core/plist";
 import { dockXml, fixturePlist, tempDir, toXml } from "./helpers";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 describe("parsePlistXml", () => {
@@ -81,5 +85,47 @@ describe("JSON mapping", () => {
     const root = parsePlistXml(dockXml());
     const json = JSON.parse(JSON.stringify(plistToJson(root)));
     expect(plistFromJson(json)).toEqual(root);
+  });
+});
+
+describe("binary plists", () => {
+  const dir = tempDir();
+  const bytes = (path: string) => new Uint8Array(readFileSync(path));
+  const viaXml = (path: string) => parsePlistXml(toXml(path));
+
+  test("reads what plutil reads: the fixture and this Mac's real Dock", () => {
+    const real = join(homedir(), "Library/Preferences/com.apple.dock.plist");
+    for (const path of [fixturePlist(dir), ...(existsSync(real) ? [real] : [])]) {
+      expect(parsePlistBinary(bytes(path))).toEqual(viaXml(path));
+      expect(parsePlist(bytes(path))).toEqual(viaXml(path));
+    }
+  });
+
+  test("every value type and size, against plutil", () => {
+    const strings = ["", "a", "x".repeat(14), "y".repeat(15), "z".repeat(300), "Über 🔢 日本", "é".repeat(300)];
+    const integers = ["0", "255", "256", "65536", "4294967296", "9007199254740993", "-1", "-9223372036854775808", "18446744073709551615"];
+    const items = [
+      ...strings.map((s) => `<string>${s}</string>`),
+      ...integers.map((n) => `<integer>${n}</integer>`),
+      "<real>48.5</real>", "<real>-0.1</real>", "<true/>", "<false/>", "<date>1999-12-31T23:59:59Z</date>",
+      `<data>${Buffer.from(Array.from({ length: 400 }, (_, i) => i % 256)).toString("base64")}</data>`, "<data></data>",
+      "<array/>", "<dict/>", `<dict>${Array.from({ length: 40 }, (_, i) => `<key>k${i}</key><integer>${i}</integer>`).join("")}</dict>`,
+      ...Array.from({ length: 300 }, (_, i) => `<string>filler ${i}</string>`),
+    ];
+    const path = fixturePlist(dir, `<?xml version="1.0"?><plist version="1.0"><array>${items.join("")}</array></plist>`, "types.plist");
+    expect(parsePlistBinary(bytes(path))).toEqual(viaXml(path));
+  });
+
+  test("rejects damage instead of returning a wrong Dock", () => {
+    const good = bytes(fixturePlist(dir));
+    expect(() => parsePlistBinary(good.slice(0, 20))).toThrow(PlistParseError);
+    expect(() => parsePlistBinary(good.slice(0, good.length - 40))).toThrow(PlistParseError);
+    const looped = good.slice();
+    looped.fill(0, looped.length - 26, looped.length - 24);
+    expect(() => parsePlistBinary(looped)).toThrow();
+  });
+
+  test("still reads an XML file", () => {
+    expect(parsePlist(new TextEncoder().encode(dockXml()))).toEqual(parsePlistXml(dockXml()));
   });
 });

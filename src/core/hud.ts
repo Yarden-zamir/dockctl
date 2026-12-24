@@ -9,6 +9,8 @@ export const DEFAULT_DURATION_MS = 550;
 export const DURATION_RANGE = [50, 60_000] as const;
 /** Hotkeys cover F1..F10, so the strip shows slots 1..10: Finder and the first nine pinned apps. */
 export const STRIP_SLOTS = 10;
+/** Where a request waits for a running helper, beside its socket. Writing a file starts no process. */
+export const HUD_REQUEST_FILE = "hud.request.json";
 
 export interface HudOptions {
   enabled: boolean;

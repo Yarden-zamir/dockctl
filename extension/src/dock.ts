@@ -1,13 +1,13 @@
-// Runs `dockctl` when it is installed, and otherwise reads the Dock plist itself, so the extension
-// works before the CLI is installed.
+// Everything a hotkey press needs, inside the host app. A press must not wait for a process to
+// start: a busy Mac, or its security software, can hold every launch for seconds.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { dockSlots, openArgs, resolveSlot, type DockApp } from "./core/dock";
-import { resolveHudOptions, showRequest } from "./core/hud";
-import { parsePlistXml } from "./core/plist";
+import { DockError, dockSlots, openArgs, resolveSlot, type DockApp } from "./core/dock";
+import { HUD_REQUEST_FILE, resolveHudOptions, showRequest, type HudRequest } from "./core/hud";
+import { parsePlist } from "./core/plist";
 
 export type { DockApp };
 
@@ -19,23 +19,10 @@ export interface HudPreferences {
   hudDurationMs?: string;
 }
 
-function findTool(name: string): string | null {
-  const dirs = [
-    ...(process.env.PATH ?? "").split(":").filter(Boolean),
-    join(homedir(), ".local/bin"),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-  ];
-  for (const dir of dirs) {
-    const candidate = join(dir, name);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
+/** The host's own `open`, which activates an app without starting `/usr/bin/open`. */
+export type OpenInHost = (path: string) => Promise<unknown>;
 
-export const findDockctl = () => findTool("dockctl");
-
-/** The DOCKCTL_HUD_* variables `dockctl switch` reads, from the extension's preferences. */
+/** The extension's preferences as the DOCKCTL_HUD_* variables that `resolveHudOptions` reads. */
 export function hudEnvironment(preferences: HudPreferences = {}): Record<string, string> {
   const env: Record<string, string> = { DOCKCTL_HUD: preferences.hudEnabled === false ? "0" : "1" };
   if (preferences.hudTheme) env.DOCKCTL_HUD_THEME = preferences.hudTheme;
@@ -44,61 +31,82 @@ export function hudEnvironment(preferences: HudPreferences = {}): Record<string,
   return env;
 }
 
-const plistPath = () => join(homedir(), "Library/Preferences/com.apple.dock.plist");
+const plistPath = () => process.env.DOCKCTL_PLIST || join(homedir(), "Library/Preferences/com.apple.dock.plist");
 
-const run = (file: string, args: string[], env?: Record<string, string | undefined>) =>
-  String(execFileSync(file, args, { encoding: "utf8", timeout: 10_000, ...(env ? { env } : {}) }));
+/** The Dock's slots, read from its plist in this process. */
+export const readSlots = (): DockApp[] => dockSlots(parsePlist(readFileSync(plistPath())));
 
-function readSlotsDirectly(): DockApp[] {
-  return dockSlots(parsePlistXml(run("/usr/bin/plutil", ["-convert", "xml1", "-o", "-", plistPath()])));
+// ─── HUD ────────────────────────────────────────────────────────────────────
+
+const hudDir = () => process.env.DOCKCTL_HUD_DIR || join(homedir(), ".cache/dockctl");
+
+/** A running helper takes a request within milliseconds, so one this old has no reader. */
+const UNREAD_AFTER_MS = 1000;
+
+function helperIsRunning(dir: string): boolean {
+  try {
+    const pid = Number(readFileSync(join(dir, "hud.lock"), "utf8").trim());
+    if (!Number.isInteger(pid) || pid <= 1) return false;
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  // The pid can belong to another process after a restart; an unread request gives that away.
+  const unread = statSync(join(dir, HUD_REQUEST_FILE), { throwIfNoEntry: false });
+  return !unread || Date.now() - unread.mtimeMs < UNREAD_AFTER_MS;
 }
 
-export function readSlots(): DockApp[] {
-  const dockctl = findDockctl();
-  if (dockctl) {
-    try {
-      const slots = JSON.parse(run(dockctl, ["list", "--json"])) as Omit<DockApp, "tileIndex">[];
-      return slots.map((slot) => ({ ...slot, tileIndex: -1 }));
-    } catch {
-      // An old or broken install: fall through to reading the plist.
-    }
-  }
-  return readSlotsDirectly();
+function findHelper(): string | null {
+  const dirs = [
+    ...(process.env.PATH ?? "").split(":").filter(Boolean),
+    join(homedir(), ".local/bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ];
+  return dirs.map((dir) => join(dir, "dockctl-hud")).find((path) => existsSync(path)) ?? null;
 }
 
 /**
- * Without dockctl, asks dockctl-hud directly when it is installed. Best effort: the helper shows the
- * request itself, or forwards it to the instance already running, and nothing here can fail a switch.
+ * Leaves the request for the running helper, and starts the helper only when there is none.
+ * Best effort: nothing here can fail a switch.
  */
-function showHudDirectly(app: DockApp, slots: DockApp[], env: Record<string, string | undefined>): void {
+export function showHud(request: HudRequest): void {
   try {
-    const options = resolveHudOptions({}, env);
-    const helper = options.enabled ? findTool("dockctl-hud") : null;
+    const dir = hudDir();
+    if (helperIsRunning(dir)) {
+      const file = join(dir, HUD_REQUEST_FILE);
+      writeFileSync(`${file}.new`, JSON.stringify(request), { mode: 0o600 });
+      renameSync(`${file}.new`, file);
+      return;
+    }
+    const helper = findHelper();
     if (!helper) return;
-    const request = Buffer.from(JSON.stringify(showRequest(app, slots, options))).toString("base64");
-    spawn(helper, ["--request", request], { detached: true, stdio: "ignore", env }).unref();
+    const payload = Buffer.from(JSON.stringify(request)).toString("base64");
+    spawn(helper, ["--request", payload], { detached: true, stdio: "ignore" }).unref();
   } catch {
     // The HUD is optional.
   }
 }
 
-/** Brings the app in `slot` forward and returns its name when known. */
-export function switchSlot(slot: number | string, preferences: HudPreferences = {}): string | null {
-  const env = { ...process.env, ...hudEnvironment(preferences) };
-  const dockctl = findDockctl();
-  if (dockctl) {
-    run(dockctl, ["switch", String(slot)], env);
-    return null;
-  }
-  const slots = readSlotsDirectly();
+// ─── Switch ─────────────────────────────────────────────────────────────────
+
+/** Brings the app in `slot` forward. The HUD comes second, so it can never delay the switch. */
+export async function switchSlot(slot: number | string, open: OpenInHost, preferences: HudPreferences = {}): Promise<void> {
+  const slots = readSlots();
   const app = resolveSlot(slots, String(slot));
-  run("/usr/bin/open", openArgs(app));
-  showHudDirectly(app, slots, env);
-  return app.name;
+  if (app.path) {
+    if (!existsSync(app.path)) throw new DockError(`${app.name} is not at ${app.path}`);
+    await open(app.path);
+  } else {
+    // A tile without a path can only be found by name, which the host has no call for.
+    execFileSync("/usr/bin/open", openArgs(app), { timeout: 10_000 });
+  }
+  const options = resolveHudOptions({}, { HOME: homedir(), ...hudEnvironment(preferences) });
+  if (options.enabled) showHud(showRequest(app, slots, options));
 }
 
 export const errorMessage = (error: unknown): string => {
   const e = error as { stderr?: unknown; message?: unknown };
   const stderr = typeof e?.stderr === "string" ? e.stderr.trim() : "";
-  return (stderr || String(e?.message ?? error)).replace(/^dockctl: /, "");
+  return stderr || String(e?.message ?? error);
 };

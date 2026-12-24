@@ -4,6 +4,9 @@
 //   dockctl-hud --request <base64>   serve, and show this request first; if another instance
 //                                    already serves, forward the request to it and exit
 //   dockctl-hud --version
+//
+// The extension leaves its requests in ~/.cache/dockctl/hud.request.json. The helper stays until
+// `dockctl hud stop` or logout, so that a hotkey press does not have to start it.
 
 import AppKit
 import Foundation
@@ -38,8 +41,10 @@ guard let lockDescriptor = acquireLock(paths.lock) else {
 _ = lockDescriptor
 
 let server: SocketServer
+let requestFiles: RequestFileWatcher
 do {
     server = try SocketServer(path: paths.socket)
+    requestFiles = try RequestFileWatcher(paths: paths)
 } catch {
     FileHandle.standardError.write(Data("dockctl-hud: \(error)\n".utf8))
     exit(1)
@@ -48,12 +53,9 @@ do {
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
-let controller = HUDController(debug: debugEnabled) {
-    server.close()
-    exit(0)
-}
+let controller = HUDController(debug: debugEnabled)
 
-func handle(_ line: Data) -> Data {
+@Sendable func handle(_ line: Data) -> Data {
     let request: HUDRequest
     do {
         request = try HUDRequest.decode(line)
@@ -67,7 +69,6 @@ func handle(_ line: Data) -> Data {
         DispatchQueue.main.async { MainActor.assumeIsolated { controller.show(request) } }
         return replyLine(["ok": true])
     case "status":
-        DispatchQueue.main.async { MainActor.assumeIsolated { controller.touch() } }
         return replyLine(controller.status(slots: request.slots ?? []))
     case "stop":
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -81,6 +82,7 @@ func handle(_ line: Data) -> Data {
 }
 
 server.start(handler: handle)
+requestFiles.start { _ = handle($0) }
 
 let signals = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSignal in
     signal(number, SIG_IGN)
