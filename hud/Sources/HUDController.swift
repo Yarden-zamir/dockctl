@@ -39,6 +39,8 @@ final class HUDController {
     /// The panel reaches this far past the pointer tip, so shadows that fall toward the Dock are not clipped.
     static let overscan: CGFloat = 24
     static let fadeMs: Double = 140
+    /// Seconds after the last request, more than any HUD stays up (`Limits.durationRange`).
+    static let untrustedLife: Double = 70
 
     private let panel: HUDPanel
     private let page: WebPage
@@ -50,6 +52,8 @@ final class HUDController {
     private var pending: HUDRequest?
     private var sequence: UInt64 = 0
     private var dismissWork: DispatchWorkItem?
+    private var leaveWork: DispatchWorkItem?
+    private let leave: @MainActor () -> Void
 
     private struct CSSFile {
         var path: String
@@ -61,8 +65,9 @@ final class HUDController {
     /// The custom CSS currently in the page ("" = none), so unchanged CSS is not resent.
     private var cssInPage = ""
 
-    init(debug: Bool) {
+    init(debug: Bool, leave: @escaping @MainActor () -> Void) {
         self.debug = debug
+        self.leave = leave
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.loadsSubresources = false
@@ -93,6 +98,7 @@ final class HUDController {
         panel.contentView = host
 
         load()
+        leaveUnlessTrusted()
     }
 
     private func log(_ message: @autoclosure () -> String) {
@@ -118,11 +124,27 @@ final class HUDController {
         }
     }
 
+    /// Accessibility comes from the app that started us. One without it must not keep the place of a
+    /// helper that another app would start with it, so we leave once nobody has asked for a while.
+    private func leaveUnlessTrusted() {
+        leaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !AXIsProcessTrusted() else { return }
+                self.log("leaving: no Accessibility access")
+                self.leave()
+            }
+        }
+        leaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.untrustedLife, execute: work)
+    }
+
     // MARK: Show
 
     func show(_ request: HUDRequest) {
         sequence &+= 1
         let current = sequence
+        leaveUnlessTrusted()
         dismissWork?.cancel()
         dismissWork = nil
         guard ready else {

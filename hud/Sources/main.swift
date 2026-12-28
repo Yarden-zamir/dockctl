@@ -6,7 +6,8 @@
 //   dockctl-hud --version
 //
 // The extension leaves its requests in ~/.cache/dockctl/hud.request.json. The helper stays until
-// `dockctl hud stop` or logout, so that a hotkey press does not have to start it.
+// `dockctl hud stop` or logout, so that a hotkey press does not have to start it. Without
+// Accessibility access it leaves soon after its last request.
 
 import AppKit
 import Foundation
@@ -53,7 +54,10 @@ do {
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
-let controller = HUDController(debug: debugEnabled)
+let controller = HUDController(debug: debugEnabled) {
+    server.close()
+    exit(0)
+}
 
 @Sendable func handle(_ line: Data) -> Data {
     let request: HUDRequest

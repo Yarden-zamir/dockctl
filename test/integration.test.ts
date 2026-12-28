@@ -82,13 +82,13 @@ describe("extension", () => {
       `file://${encodeURI(app)}/`,
     );
     const plist = fixturePlist(dir, xml);
-    const press = (slot: number, preferences = {}) => {
+    const press = (slot: number, preferences = {}, extra: Record<string, string> = {}) => {
       const bundle = join(root, `extension/switch-${slot}.js`);
       const r = Bun.spawnSync([process.execPath, join(root, "test/press.ts"), bundle, JSON.stringify(preferences)], {
-        env: { PATH: dir, HOME: dir, DOCKCTL_PLIST: plist, DOCKCTL_HUD_DIR: hud },
+        env: { PATH: dir, HOME: dir, DOCKCTL_PLIST: plist, DOCKCTL_HUD_DIR: hud, ...extra },
       });
       expect(r.stderr.toString()).toBe("");
-      return JSON.parse(r.stdout.toString()) as { opened: string[]; launched: string[]; errors: string[]; closed: number };
+      return JSON.parse(r.stdout.toString()) as { opened: string[]; launched: string[]; errors: string[]; closed: number; hudWaited?: boolean };
     };
     const helperRunsAs = (pid: number) => writeFileSync(join(hud, "hud.lock"), `${pid}\n`);
     beforeAll(() => {
@@ -107,6 +107,12 @@ describe("extension", () => {
         v: 1, action: "show", slot: 2, name: "Über App", theme: "slot-strip", durationMs: 900,
       });
       expect(statSync(requestFile).mode & 0o777).toBe(0o600);
+    });
+
+    test("asks for the HUD while the app is still opening", () => {
+      expect(press(1, {}, { PRESS_TIMING: "1" })).toMatchObject({ launched: [helper], hudWaited: false });
+      helperRunsAs(process.pid);
+      expect(press(2, {}, { PRESS_TIMING: "1" })).toMatchObject({ opened: [app], launched: [], hudWaited: false });
     });
 
     test("starts the helper only when none runs, or when it left a request unread", () => {
