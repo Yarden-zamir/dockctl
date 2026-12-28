@@ -90,19 +90,24 @@ export function showHud(request: HudRequest): void {
 
 // ─── Switch ─────────────────────────────────────────────────────────────────
 
-/** Brings the app in `slot` forward. The HUD comes second, so it can never delay the switch. */
+/** Brings the app in `slot` forward. The HUD does not wait for it: an app that must launch takes seconds. */
 export async function switchSlot(slot: number | string, open: OpenInHost, preferences: HudPreferences = {}): Promise<void> {
   const slots = readSlots();
   const app = resolveSlot(slots, String(slot));
+  const options = resolveHudOptions({}, { HOME: homedir(), ...hudEnvironment(preferences) });
+  const notify = () => {
+    if (options.enabled) showHud(showRequest(app, slots, options));
+  };
   if (app.path) {
     if (!existsSync(app.path)) throw new DockError(`${app.name} is not at ${app.path}`);
-    await open(app.path);
+    const opening = open(app.path);
+    notify();
+    await opening;
   } else {
     // A tile without a path can only be found by name, which the host has no call for.
+    notify();
     execFileSync("/usr/bin/open", openArgs(app), { timeout: 10_000 });
   }
-  const options = resolveHudOptions({}, { HOME: homedir(), ...hudEnvironment(preferences) });
-  if (options.enabled) showHud(showRequest(app, slots, options));
 }
 
 export const errorMessage = (error: unknown): string => {

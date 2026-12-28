@@ -72,7 +72,7 @@ dockctl --version | --help
 ## Dock HUD
 
 After `dockctl switch`, a small HUD appears above the app's Dock icon for about half a second, so a
-hotkey press shows which app it picked. It points right of a left Dock and left of a right Dock.
+hotkey press shows which app it picked. It does not wait for the app, which can take seconds to launch. It points right of a left Dock and left of a right Dock.
 
 ```text
 --no-hud              no HUD for this switch            env DOCKCTL_HUD=0 (or false)
@@ -89,7 +89,7 @@ so a stale setting never breaks a hotkey. The HUD never fails a switch, and `--d
   to try themes.
 - **`dockctl hud status`** says whether the helper runs, whether it has Accessibility access and how
   many Dock icons it found.
-- **`dockctl hud stop`** stops the helper, which otherwise stays until you log out. Run it after installing
+- **`dockctl hud stop`** stops the helper. With Accessibility access it otherwise stays until you log out. Run it after installing
   a new build, so the next switch starts that one.
 
 **How it works.** `dockctl-hud` is a small Swift helper with no Dock icon. The first switch starts
@@ -101,8 +101,9 @@ same directory, and the helper deletes each one as it reads it.
 **Placement needs Accessibility.** The helper reads Dock icon positions through the Accessibility
 API, as the app that started it (Tinycast, Raycast or your terminal). It never asks for the
 permission. Without it, or when the Dock is hidden, the HUD shows at the bottom centre of the screen
-under the pointer. The helper keeps the permissions of whichever app started it, so run
-`dockctl hud stop` after granting access.
+under the pointer. The helper keeps the permissions of whichever app started it. One without access
+leaves about a minute after its last request, so an app that has access can start its own. To
+switch over at once, for example after granting access, run `dockctl hud stop`.
 
 ### Themes and custom CSS
 
