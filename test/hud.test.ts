@@ -4,7 +4,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { assembleHtml } from "../hud/build";
-import { dockSlots } from "../src/core/dock";
+import { appAtSlot, dockSlots, finderSlot } from "../src/core/dock";
 import { parsePlistXml } from "../src/core/plist";
 import { resolveHudOptions, sendHud, showRequest, stripSlots, type HudRequest } from "../src/hud";
 import { dockXml, fixturePlist } from "./helpers";
@@ -54,6 +54,13 @@ describe("resolveHudOptions", () => {
 });
 
 describe("requests", () => {
+  test("an app that the caller names shows at its slot, and a pinned one keeps what is known of it", () => {
+    const pinned = [finderSlot(), { slot: 2, name: "Mail", path: "/Applications/Mail.app", bundleId: "com.apple.mail", tileIndex: 0 }];
+    expect(appAtSlot(pinned, "5", "/Applications/Ferry.app/")).toEqual({
+      slot: 5, name: "Ferry", path: "/Applications/Ferry.app", bundleId: null, tileIndex: -1,
+    });
+    expect(appAtSlot(pinned, "3", "/Applications/Mail.app")).toMatchObject({ slot: 3, name: "Mail", bundleId: "com.apple.mail" });
+  });
   test("the strip lists slots 1..10 starting with Finder, plus the selected slot beyond them", () => {
     const strip = stripSlots(slots);
     expect(strip.map((s) => s.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
