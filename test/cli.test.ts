@@ -103,6 +103,13 @@ describe("switch", () => {
     expect(cli(["open", "SAFARI"]).out).toBe("/usr/bin/open /Applications/Safari.app");
     expect(cli(["focus", "canary"]).out).toBe("/usr/bin/open /Applications/Google Chrome Canary.app");
   });
+  test("--app opens what the caller sees at a slot, also when it is not pinned", () => {
+    expect(cli(["switch", "14", "--app", "/Applications/Ferry.app/"]).out).toBe("/usr/bin/open /Applications/Ferry.app");
+    expect(cli(["switch", "2", "--app", "/Applications/Slack.app"]).out).toBe("/usr/bin/open /Applications/Slack.app");
+    expect(cli(["switch", "ferry", "--app", "/Applications/Ferry.app"])).toMatchObject({ code: 2, err: expect.stringContaining("slot number") });
+    expect(cli(["switch", "3", "--app", "Ferry.app"])).toMatchObject({ code: 2, err: expect.stringContaining("full path") });
+    expect(cli(["list", "--app", "/Applications/Ferry.app"])).toMatchObject({ code: 2, err: expect.stringContaining("only works with switch") });
+  });
   test("errors", () => {
     expect(cli(["switch"]).code).toBe(2);
     const empty = cli(["switch", "42"]);

@@ -134,6 +134,19 @@ export function resolveSlot(slots: DockApp[], query: string): DockApp {
   throw new DockError(`no Dock app matches "${query}"`);
 }
 
+/**
+ * The app that the caller sees at a slot. The plist has only pinned apps, and the Dock also shows
+ * running ones after them, so a caller that reads the Dock itself says which app it is.
+ */
+export function appAtSlot(slots: DockApp[], query: string, path: string): DockApp {
+  const slot = /^\d+$/.test(query.trim()) ? Number(query) : 0;
+  if (slot < FINDER_SLOT) throw new DockError("--app needs a slot number", 2);
+  if (!path.startsWith("/")) throw new DockError("--app must be a full path", 2);
+  const app = path.replace(/\/+$/, "");
+  const pinned = slots.find((s) => s.path === app);
+  return { ...(pinned ?? { name: appNameFromPath(app), path: app, bundleId: null, tileIndex: -1 }), slot };
+}
+
 /** Command that brings an app forward: `open <path>`, or `open -a <name>` without a path. */
 export function openArgs(app: Pick<DockApp, "name" | "path">): string[] {
   return app.path ? [app.path] : ["-a", app.name];

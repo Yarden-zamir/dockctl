@@ -38,6 +38,7 @@ themselves.
 ```text
 dockctl list [--json] [--source plist|live]
 dockctl switch <index|name> [--source plist|live] [HUD options]   aliases: open, focus
+dockctl switch <index> --app <path> [HUD options]
 dockctl add <app-path> [--position <2..N+1>] [--restart]
 dockctl remove <index|name> [--restart]
 dockctl move <from-index> <to-index> [--restart]
@@ -55,6 +56,9 @@ dockctl --version | --help
   It takes a few milliseconds and needs no permission.
 - **`--source live`** asks System Events for the Dock's items, so it also numbers running apps
   that are not pinned. It needs Accessibility access for the app running `dockctl`.
+- **`switch <index> --app <path>`** opens that app and shows it at that slot. It is for a caller that
+  reads the Dock itself, which has running apps after the pinned ones, and takes no longer than a
+  pinned slot.
 - **Finder is fixed at slot 1.** `remove 1` and `move 1 …` fail, and so does `move … 1`. Pinned
   apps live in slots `2..N`. `add --position 2` puts an app right after Finder and shifts the app
   that was there one slot right. `--position 1` means the same as `2`. Without `--position`, `add`

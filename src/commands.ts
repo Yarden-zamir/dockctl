@@ -6,6 +6,7 @@ import {
   DockError,
   FINDER_SLOT,
   FIRST_PINNED_SLOT,
+  appAtSlot,
   dockSlots,
   isSpacer,
   openArgs,
@@ -27,6 +28,8 @@ export interface Context {
   restart: boolean;
   dryRun: boolean;
   position?: number;
+  /** The app at the slot, for `switch`. */
+  app?: string;
 }
 
 export function readSlots(ctx: Context): DockApp[] {
@@ -51,8 +54,9 @@ export function list(ctx: Context): string {
 
 export async function switchTo(ctx: Context, query: string | undefined, options?: hud.HudOptions): Promise<string> {
   if (query === undefined) throw new DockError("usage: dockctl switch <index|name>", 2);
-  const slots = readSlots(ctx);
-  const app = resolveSlot(slots, query);
+  const pinned = readSlots(ctx);
+  const app = ctx.app === undefined ? resolveSlot(pinned, query) : appAtSlot(pinned, query, ctx.app);
+  const slots = ctx.app === undefined ? pinned : [...pinned.filter((s) => s.slot !== app.slot), app];
   if (ctx.dryRun || !options?.enabled) return system.openApp(openArgs(app), ctx.dryRun) ?? "";
   // The HUD request goes out while `open` runs, so it appears as the app comes forward.
   // It is fire-and-forget: whatever happens to it, the switch's own result stands.
